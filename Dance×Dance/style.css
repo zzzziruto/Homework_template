@@ -735,3 +735,9 @@ dialog.track-settings {
   .track-row button { width: 30px; height: 30px; }
   .settings-toolbar .icon-button, .settings-symbol { width: 30px; height: 30px; }
 }
+
+/* Full silhouette/arrow bounds stay inside the dancer viewport in either orientation. */
+.dancer-moves { position: absolute; inset: max(64px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); display: grid; place-items: center; }
+.dancer-moves img { width: 100%; height: 100%; min-height: 0; min-width: 0; object-fit: contain; object-position: center; }
+#move-waiting { text-align: center; font-size: clamp(20px, 5.5vw, 36px); font-weight: 700; line-height: 1.5; padding: 20px; }
+.dancer.showing-move > .big-number, .dancer.showing-move > .motion-tools { display: none; }

@@ -147,3 +147,14 @@ test('a failed UI callback cannot interrupt transport acknowledgements or discon
   const view=await update;assert.equal(view.playlist.length,0);assert.equal(client.current,null);assert.ok(errors.length>=2);
  }finally{client.destroy();}
 });
+test('a DJ move is broadcast immediately to the dancer even if shared record snapshots stall',async t=>{
+ let now=10000;t.mock.method(Date,'now',()=>now);const nodes=[],views=[null,null];
+ function node(){const n=transport();nodes.push(n);n.loadGuestShareds=()=>nodes.filter(other=>other!==n).map(other=>({profile:other.me?.profile,snapshot:n.freezeSnapshots?n.frozenSnapshot:other.me?.snapshot}));n.emit=(event,data)=>{for(const other of nodes)other.callbacks.get(event)?.(structuredClone(data));};return n;}
+ const clients=[0,1].map(i=>new PartyClient({party:node(),device:(i?'b':'a').repeat(36),mobile:true,room:'moves',onState:v=>{views[i]=v;}}));
+ const advance=ms=>{for(const end=now+ms;now<end;now+=50){clients.forEach(c=>c.pulse());clients.forEach(c=>c.tick());}};
+ try{for(const client of clients){await client.connect();clearInterval(client.timer);clearInterval(client.heartbeat);clearInterval(client.clockTimer);}advance(6000);
+  const dj=clients.find(c=>c.isAuthority),dancer=clients.find(c=>c!==dj);dj.hostState.members.forEach(m=>{m.role=m.id===dj.device?'dj':'dancer';});dj.hostState.revision++;advance(100);
+  dancer.party.freezeSnapshots=true;dancer.party.frozenSnapshot=structuredClone(dj.me.snapshot);
+  for(const [i,kind] of ['scratch','eq','volume','tempo'].entries()){const request=dj.request('move',{kind,serial:i+1,epoch:dj.hostState.epoch,round:dj.hostState.round});advance(150);await request;assert.ok(views.every(v=>v.dancerMove?.kind===kind));}
+ }finally{clients.forEach(c=>c.destroy());}
+});

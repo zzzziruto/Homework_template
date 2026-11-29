@@ -1,5 +1,6 @@
+import {MoveSender,MoveDisplay} from './moves.mjs?v=20261129-moves1';
 import {CountdownDisplay} from './countdown.mjs?v=20261129-countdown1';
-import { PartyClient } from './party-client.mjs?v=20261129-countdown1';
+import { PartyClient } from './party-client.mjs?v=20261129-moves1';
 import { createMotionSensor } from './motion.mjs?v=20261129-transfer1';
 import {DJMixer} from './audio/dj-mixer.mjs?v=20261129-transfer1';
 import {scratchVelocity} from './audio/scratch-core.mjs?v=20261129-transfer1';
@@ -13,8 +14,10 @@ import {TrackSettings} from './track-settings.mjs?v=20261129-transfer1';
 import {icon} from './ui-icons.mjs?v=20261129-transfer1';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
-const APP_VERSION = '20261129-countdown1';
+const APP_VERSION = '20261129-moves1';
 const countdownDisplay=new CountdownDisplay();
+const moveDisplay=new MoveDisplay({waiting:$('#move-waiting'),images:$$('[data-move]')});
+const moveSender=new MoveSender({request:body=>client.request('move',body),onError:error=>notify(error.message)});
 const DEVICE_KEY = 'dance-together-v3-device';
 function isMobileDevice(nav,coarse){
   const ua=nav.userAgent||'';
@@ -105,6 +108,7 @@ function accept(next) {
   if(state&&(state.phase!==next.phase||state.role!==next.role||state.epoch!==next.epoch||newRound))clearDJGestures();
   countdownDisplay.sync(next);
   state=next;
+  moveSender.update(next,IS_MOBILE&&online&&!document.hidden);moveDisplay.show(next.dancerMove?.kind);
   // Mission progress must render even if an unrelated track/audio UI fails.
   renderMission(next,changed);
   mixer.updateSession(next,IS_MOBILE&&online&&!document.hidden);
@@ -141,7 +145,9 @@ function render(changed=false) {
   }else{
     screen(state.role==='dancer'?'dancer':'dj');
     const complete=phase==='complete';
-    $('#motion-tools').classList.toggle('hidden',complete);
+    $('#motion-tools').classList.add('hidden');
+    $('#dancer').classList.toggle('showing-move',!complete);
+    $('#dancer-moves').classList.toggle('hidden',complete);
     $$('.complete-actions').forEach(el=>el.classList.toggle('hidden',!complete));
     $$('.restart').forEach(el=>el.disabled=state.online<2);
     $('#rotate-hint').classList.toggle('hidden',complete);
@@ -198,7 +204,7 @@ const client=new PartyClient({device,mobile:IS_MOBILE,visible:!document.hidden,p
   onState(next){if(!closed)accept(next);},
   onStatus(status){
     if(closed)return;
-    online=status==='online';
+    online=status==='online';moveSender.update(state,IS_MOBILE&&online&&!document.hidden);
     trackSettings?.refresh();
     mixer.updateSession(state,IS_MOBILE&&online&&!document.hidden);if(!online)clearDJGestures();
     $('#connection').textContent=online?'연결됨':status==='connecting'?'연결하는 중…':status==='error'?'연결을 확인해주세요.':'다시 연결하는 중…';
@@ -228,7 +234,7 @@ async function connect(){
 document.addEventListener('visibilitychange',()=>{if(!closed){
   mixer.updateSession(state,IS_MOBILE&&online&&!document.hidden);
   if(document.hidden){clearDJGestures();if(canControl())queue({playingL:false,playingR:false},true);}
-  client.setVisibility(!document.hidden);if(!document.hidden&&motionEnabled)keepAwake();
+  moveSender.update(state,IS_MOBILE&&online&&!document.hidden);client.setVisibility(!document.hidden);if(!document.hidden&&motionEnabled)keepAwake();
 }});
 window.addEventListener('pagehide',()=>{mixer.halt();mixer.engine.context?.suspend().catch(()=>{});});
 $$('.reconnect').forEach(el=>el.addEventListener('click',()=>{if(closed||!online)location.reload();else connect();}));
@@ -254,8 +260,8 @@ $$('[data-wheel]').forEach(el=>{
   el.addEventListener('pointerdown',event=>{
     if(!canControl()||wheelDrag)return;
     const i=sides.indexOf(side);
-    if(!mixer.deckReady(i)){mixer.prepareDeck(i).catch(error=>notify(error.message));notify('음원을 준비하고 있어요. 준비 후 원판을 다시 움직여주세요.');return;}
-    const gesture=mixer.startScratch(i);if(!gesture)return;
+    const ready=mixer.deckReady(i),gesture=ready?mixer.startScratch(i):null;if(ready&&!gesture)return;
+    if(!ready)mixer.prepareDeck(i).catch(error=>notify(error.message));
     event.preventDefault();el.focus({preventScroll:true});el.setPointerCapture(event.pointerId);
     wheelDrag={side,pointer:event.pointerId,angle:polar(event,el),time:performance.now(),gesture};el.classList.add('dragging');
   });
@@ -264,6 +270,7 @@ $$('[data-wheel]').forEach(el=>{
     const next=polar(event,el);let delta=next-wheelDrag.angle;
     if(delta>180)delta-=360;if(delta< -180)delta+=360;
     const now=performance.now();mixer.moveScratch(sides.indexOf(side),wheelDrag.gesture,scratchVelocity(delta,(now-wheelDrag.time)/1000));
+    if(Math.abs(delta)>.05)moveSender.signal('scratch');
     angles[side]+=delta;wheelDrag.angle=next;wheelDrag.time=now;queue({['angle'+side]:angles[side]});
   });
   const release=event=>{
@@ -274,7 +281,8 @@ $$('[data-wheel]').forEach(el=>{
   for(const name of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(name,release);
   el.addEventListener('keydown',event=>{
     if(!canControl()||!['ArrowLeft','ArrowRight'].includes(event.key))return;
-    event.preventDefault();const i=sides.indexOf(side),gesture=mixer.startScratch(i);if(!gesture)return;
+    event.preventDefault();const i=sides.indexOf(side),ready=mixer.deckReady(i),gesture=ready?mixer.startScratch(i):null;if(ready&&!gesture)return;
+    if(!ready)mixer.prepareDeck(i).catch(error=>notify(error.message));moveSender.signal('scratch');
     mixer.moveScratch(i,gesture,event.key==='ArrowLeft'?-1.5:1.5);
     angles[side]+=event.key==='ArrowLeft'?-15:15;queue({['angle'+side]:angles[side]},true);
     setTimeout(()=>mixer.endScratch(i,gesture).catch(error=>notify(error.message)),120);
@@ -286,7 +294,9 @@ $$('[data-slider]').forEach(el=>{
     const r=el.getBoundingClientRect(),knob=key.startsWith('tempo')?.24:.15;
     const value=Math.max(0,Math.min(1,1-(event.clientY-r.top-r.height*knob/2)/(r.height*(1-knob))));
     el.querySelector('.handle').style.top=`${(1-value)*(key.startsWith('tempo')?76:85)}%`;
-    el.setAttribute('aria-valuenow',Math.round(value*100));queue({[key]:key.startsWith('tempo')&&Math.abs(value-.5)<.025?.5:value});
+    const next=key.startsWith('tempo')&&Math.abs(value-.5)<.025?.5:value,previous=pending[key]??inFlight[key]??state.controls[key];
+    if(Math.abs(next-previous)>.0001)moveSender.signal(key.startsWith('tempo')?'tempo':'volume');
+    el.setAttribute('aria-valuenow',Math.round(value*100));queue({[key]:next});
   }
   el.addEventListener('pointerdown',event=>{
     if(!canControl()||sliderDrag)return;
@@ -303,7 +313,8 @@ $$('[data-slider]').forEach(el=>{
   el.addEventListener('keydown',event=>{
     if(!canControl()||!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
     event.preventDefault();let value=pending[key]??inFlight[key]??state.controls[key];
-    value=event.key==='Home'?0:event.key==='End'?1:Math.max(0,Math.min(1,value+(['ArrowUp','ArrowRight'].includes(event.key)?.03:-.03)));
+    const previous=value;value=event.key==='Home'?0:event.key==='End'?1:Math.max(0,Math.min(1,value+(['ArrowUp','ArrowRight'].includes(event.key)?.03:-.03)));
+    if(value!==previous)moveSender.signal(key.startsWith('tempo')?'tempo':'volume');
     queue({[key]:value},true);
   });
 });
@@ -351,7 +362,7 @@ $$('[data-eq]').forEach(el=>{
     const drag=eqDrags.get(el);if(!drag||drag.pointer!==event.pointerId)return;
     if(Math.hypot(event.clientX-drag.cx,event.clientY-drag.cy)<drag.dead){drag.last=null;return;}
     const angle=Math.atan2(event.clientY-drag.cy,event.clientX-drag.cx);
-    if(drag.last!==null){const delta=rotationDelta(drag.last,angle);if(Math.abs(delta)>.01)lastTap=-Infinity;drag.value=rotatedGain(drag.value,delta);queue({[key]:Math.round(drag.value*10)/10});}
+    if(drag.last!==null){const delta=rotationDelta(drag.last,angle);if(Math.abs(delta)>.01)lastTap=-Infinity;if(Math.abs(delta)>.001)moveSender.signal('eq');drag.value=rotatedGain(drag.value,delta);queue({[key]:Math.round(drag.value*10)/10});}
     drag.last=angle;
   }
   el.addEventListener('pointermove',move);el.addEventListener('pointerup',move);
@@ -359,7 +370,8 @@ $$('[data-eq]').forEach(el=>{
   el.addEventListener('keydown',event=>{
     if(!canControl()||!['ArrowUp','ArrowRight','ArrowDown','ArrowLeft','Home','End','Enter'].includes(event.key))return;
     event.preventDefault();const value=pending[key]??inFlight[key]??state.controls[key]??0;
-    queue({[key]:event.key==='Enter'?0:event.key==='Home'?-12:event.key==='End'?12:Math.max(-12,Math.min(12,value+(['ArrowUp','ArrowRight'].includes(event.key)?1:-1)))},true);
+    const next=event.key==='Enter'?0:event.key==='Home'?-12:event.key==='End'?12:Math.max(-12,Math.min(12,value+(['ArrowUp','ArrowRight'].includes(event.key)?1:-1)));
+    if(event.key!=='Enter'&&next!==value)moveSender.signal('eq');queue({[key]:next},true);
   });
 });
 let lastFrame=performance.now(),wheelFrame=0;
@@ -430,7 +442,7 @@ $$('.close-dialog').forEach(el=>el.addEventListener('click',()=>el.closest('dial
 $('#open-network').addEventListener('click',()=>{$('#help').close();$('#network').showModal();});
 async function leaveSession(){
   if(closed)return;
-  closed=true;joined=false;online=false;state=null;pending={};inFlight={};
+  closed=true;joined=false;online=false;state=null;pending={};inFlight={};moveSender.update(null,false);moveDisplay.show(null);
   mixer.dispose();clearDJGestures();
   transfer?.destroy();fileProgress.clear();$('#audio-status').classList.add('hidden');
   clearTimeout(sendTimer);clearTimeout(messageTimer);clearTimeout(connectionTimer);clearInterval(countdownTimer);

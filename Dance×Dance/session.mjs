@@ -1,16 +1,17 @@
+import {MOVE_KINDS} from './moves.mjs?v=20261129-moves1';
 import {COUNTDOWN_MS} from './countdown.mjs?v=20261129-countdown1';
 // Pure session rules. Only the p5.party host publishes the returned state.
 import {defaultTracks,reconcileTracks,validateTracks} from './tracks.mjs?v=20261129-transfer1';
-export const PROTOCOL=9;
+export const PROTOCOL=10;
 export const COLORS=['#ff00ff','#ceff60','#00e5e9','#ff98da','#ff7845'];
 const copy=value=>JSON.parse(JSON.stringify(value));
 const validId=value=>typeof value==='string'&&/^[a-f0-9-]{16,64}$/.test(value);
 export function initialControls(){return {angleL:0,angleR:0,tempoL:.5,tempoR:.5,volumeL:.8,volumeR:.3,padL:1,padR:1,trackL:'bad-romance',trackR:'bad-romance',pressedL:null,pressedR:null,playingL:false,playingR:false,eqHiL:0,eqMidL:0,eqLowL:0,eqHiR:0,eqMidR:0,eqLowR:0};}
 export function createSession(epoch,now=Date.now(),tracks=defaultTracks()){
  const playlist=validateTracks(tracks);
- return {protocol:PROTOCOL,epoch,revision:0,phase:'waiting',deadline:null,startedAt:null,finishedAt:null,remaining:100,round:1,playlist,playlistVersion:0,controls:reconcileTracks(initialControls(),playlist),members:[],acks:{},excluded:[],events:[],lastShake:-1e20,hostTime:now};
+ return {protocol:PROTOCOL,epoch,revision:0,phase:'waiting',deadline:null,startedAt:null,finishedAt:null,remaining:100,round:1,dancerMove:null,playlist,playlistVersion:0,controls:reconcileTracks(initialControls(),playlist),members:[],acks:{},excluded:[],events:[],lastShake:-1e20,hostTime:now};
 }
-function begin(s,now){s.phase='countdown';s.deadline=now+COUNTDOWN_MS;s.hostTime=now;s.remaining=100;s.controls=reconcileTracks(initialControls(),s.playlist);s.events=[];s.lastShake=-1e20;s.startedAt=null;s.finishedAt=null;s.members.forEach(m=>m.role=null);}
+function begin(s,now){s.phase='countdown';s.deadline=now+COUNTDOWN_MS;s.hostTime=now;s.remaining=100;s.dancerMove=null;s.controls=reconcileTracks(initialControls(),s.playlist);s.events=[];s.lastShake=-1e20;s.startedAt=null;s.finishedAt=null;s.members.forEach(m=>m.role=null);}
 function command(s,member,peer,c,now){
  if(c.epoch!==s.epoch)throw new Error('연결 정보가 바뀌었어요. 다시 시도해주세요.');
  if(c.name==='leave'){
@@ -30,6 +31,15 @@ function command(s,member,peer,c,now){
   if(s.phase!=='playing'||s.events.includes(c.body.event)||now-s.lastShake<250)return;
   s.events=[...s.events,c.body.event].slice(-1000);s.lastShake=now;s.remaining=Math.max(0,s.remaining-1);
   if(s.remaining===0){s.phase='complete';s.finishedAt=now;s.controls.pressedL=s.controls.pressedR=null;s.controls.playingL=s.controls.playingR=false;}return;
+ }
+ if(c.name==='move'){
+  if(member.role!=='dj')throw new Error('DJ만 동작을 보낼 수 있어요.');
+  if(s.phase!=='playing')return;
+  const move=c.body;
+  if(move?.epoch!==s.epoch||move?.round!==s.round)throw new Error('새 라운드가 시작됐어요.');
+  if(!MOVE_KINDS.includes(move.kind)||!Number.isSafeInteger(move.serial)||move.serial<1)throw new Error('올바르지 않은 DJ 동작이에요.');
+  if(s.dancerMove?.stream===peer.stream&&move.serial<=s.dancerMove.serial)return;
+  s.dancerMove={kind:move.kind,serial:move.serial,stream:peer.stream};return;
  }
  if(c.name==='controls'){
   if(member.role!=='dj')throw new Error('DJ만 박스를 조작할 수 있어요.');
@@ -112,7 +122,7 @@ export function stepSession(previous,profiles,now,random=Math.random){
  s.revision=previous.revision+1;return s;
 }
 export function viewSession(s,id,now=Date.now()){
- return {countdownMs:s.phase==='countdown'?Math.max(0,Math.min(COUNTDOWN_MS,s.deadline-s.hostTime)):null,epoch:s.epoch,phase:s.phase,deadline:s.deadline===null?null:s.deadline/1000,role:s.members.find(m=>m.id===id)?.role||null,
+ return {dancerMove:s.dancerMove?copy(s.dancerMove):null,countdownMs:s.phase==='countdown'?Math.max(0,Math.min(COUNTDOWN_MS,s.deadline-s.hostTime)):null,epoch:s.epoch,phase:s.phase,deadline:s.deadline===null?null:s.deadline/1000,role:s.members.find(m=>m.id===id)?.role||null,
   admitted:s.members.some(m=>m.id===id),online:s.members.filter(m=>now-m.lastSeen<15000).length,remaining:s.remaining,round:s.round,revision:s.revision,
   serverTime:now/1000,color:s.phase==='complete'?'#ffff45':COLORS[(100-s.remaining)%COLORS.length],playlist:copy(s.playlist),playlistVersion:s.playlistVersion,controls:copy(s.controls),startedAt:s.startedAt,finishedAt:s.finishedAt};
 }

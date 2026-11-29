@@ -301,7 +301,7 @@ class Handler(BaseHTTPRequestHandler):
             # Check the resolved public path so nested assets cannot expose private files.
             public = file.relative_to(ROOT.resolve()).as_posix()
             if public not in ('index.html','app.js','style.css','session.mjs','party-client.mjs','motion.mjs',
-                              'tracks.mjs','track-files.mjs','track-settings.mjs','track-transfer.mjs','ui-icons.mjs','controller-playlist.mjs','peer-file-link.mjs','file-relay.mjs','countdown.mjs') and not public.startswith(('assets/','vendor/','audio/','music/')):
+                              'tracks.mjs','track-files.mjs','track-settings.mjs','track-transfer.mjs','ui-icons.mjs','controller-playlist.mjs','peer-file-link.mjs','file-relay.mjs','countdown.mjs','moves.mjs') and not public.startswith(('assets/','vendor/','audio/','music/')):
                 return self.reply(404,dict(error='없는 페이지예요.'))
             return self.reply(200,file.read_bytes(),mimetypes.guess_type(file.name)[0] or 'application/octet-stream')
         except AppError as error: self.reply(error.status,dict(error=error.message))
