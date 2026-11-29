@@ -1,4 +1,5 @@
-import { PartyClient } from './party-client.mjs?v=20261129-transfer1';
+import {CountdownDisplay} from './countdown.mjs?v=20261129-countdown1';
+import { PartyClient } from './party-client.mjs?v=20261129-countdown1';
 import { createMotionSensor } from './motion.mjs?v=20261129-transfer1';
 import {DJMixer} from './audio/dj-mixer.mjs?v=20261129-transfer1';
 import {scratchVelocity} from './audio/scratch-core.mjs?v=20261129-transfer1';
@@ -12,7 +13,8 @@ import {TrackSettings} from './track-settings.mjs?v=20261129-transfer1';
 import {icon} from './ui-icons.mjs?v=20261129-transfer1';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
-const APP_VERSION = '20261129-transfer1';
+const APP_VERSION = '20261129-countdown1';
+const countdownDisplay=new CountdownDisplay();
 const DEVICE_KEY = 'dance-together-v3-device';
 function isMobileDevice(nav,coarse){
   const ua=nav.userAgent||'';
@@ -28,7 +30,7 @@ if (!device) {
   device = Array.from(crypto.getRandomValues(new Uint8Array(18)), b => b.toString(16).padStart(2,'0')).join('');
   localStorage.setItem(DEVICE_KEY,device);
 }
-let state=null, online=false, joined=false, closed=false, clockOffset=0, pending={}, inFlight={}, sending=false, sendTimer;
+let state=null, online=false, joined=false, closed=false, pending={}, inFlight={}, sending=false, sendTimer;
 let lastShake=-Infinity, shakeArmed=true, previousGravity=null, motionEnabled=false;
 let wheelDrag=null, sliderDrag=null, angles={L:0,R:0}, lastServerAngles={L:null,R:null};
 let celebration='', messageTimer, connectionTimer, visibleScreen='';
@@ -101,7 +103,7 @@ function accept(next) {
   const newRound=state && state.round!==next.round;
   const removed=(state?.playlist||[]).filter(track=>!track.src&&!next.playlist.some(t=>t.id===track.id));
   if(state&&(state.phase!==next.phase||state.role!==next.role||state.epoch!==next.epoch||newRound))clearDJGestures();
-  clockOffset=next.serverTime*1000-Date.now();
+  countdownDisplay.sync(next);
   state=next;
   // Mission progress must render even if an unrelated track/audio UI fails.
   renderMission(next,changed);
@@ -147,7 +149,7 @@ function render(changed=false) {
     if(complete && celebration!==String(state.round)){celebration=String(state.round);confetti();}
   }
 }
-function countdown(){if(state?.phase==='countdown')$('#waiting-title').textContent=Math.max(1,Math.ceil((state.deadline*1000-Date.now()-clockOffset)/1000));else if(state?.phase==='waiting')$('#waiting-title').textContent='LET’S DANCE!';}
+function countdown(){if(state?.phase==='countdown')$('#waiting-title').textContent=countdownDisplay.seconds();else if(state?.phase==='waiting')$('#waiting-title').textContent='LET’S DANCE!';}
 const countdownTimer=setInterval(countdown,80);
 function renderControls(){
   if(!state)return;

@@ -11,6 +11,8 @@ function fixture(){let s=createSession('test-epoch',0);const peers=[peer(a),peer
 test('a computer observes; two phones automatically count down and get exactly one role each',()=>{
  const f=fixture();f.peers.splice(1);f.peers.push(peer(c,0,'observer'));assert.equal(f.tick().phase,'waiting');assert.equal(f.state.members.length,1);
  f.peers.push(peer(b,1));assert.equal(f.tick(1).phase,'countdown');assert.ok(f.state.members.every(m=>m.role===null));
+ assert.equal(f.state.deadline,3001);assert.equal(viewSession(f.state,b,1).countdownMs,3000);
+ f.tick(1001);assert.equal(viewSession(f.state,b,1001).countdownMs,2000);f.tick(2001);assert.equal(viewSession(f.state,b,2001).countdownMs,1000);
  assert.equal(f.tick(3000).phase,'countdown');assert.equal(f.tick(3001).phase,'role');assert.deepEqual(f.state.members.map(m=>m.role).sort(),['dancer','dj']);
  assert.equal(f.tick(5000).phase,'role');assert.equal(f.tick(5001).phase,'playing');assert.equal(viewSession(f.state,a,5001).role,'dancer');
 });

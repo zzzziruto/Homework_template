@@ -1,3 +1,4 @@
+import {COUNTDOWN_MS} from './countdown.mjs?v=20261129-countdown1';
 // Pure session rules. Only the p5.party host publishes the returned state.
 import {defaultTracks,reconcileTracks,validateTracks} from './tracks.mjs?v=20261129-transfer1';
 export const PROTOCOL=9;
@@ -9,7 +10,7 @@ export function createSession(epoch,now=Date.now(),tracks=defaultTracks()){
  const playlist=validateTracks(tracks);
  return {protocol:PROTOCOL,epoch,revision:0,phase:'waiting',deadline:null,startedAt:null,finishedAt:null,remaining:100,round:1,playlist,playlistVersion:0,controls:reconcileTracks(initialControls(),playlist),members:[],acks:{},excluded:[],events:[],lastShake:-1e20,hostTime:now};
 }
-function begin(s,now){s.phase='countdown';s.deadline=now+3000;s.remaining=100;s.controls=reconcileTracks(initialControls(),s.playlist);s.events=[];s.lastShake=-1e20;s.startedAt=null;s.finishedAt=null;s.members.forEach(m=>m.role=null);}
+function begin(s,now){s.phase='countdown';s.deadline=now+COUNTDOWN_MS;s.hostTime=now;s.remaining=100;s.controls=reconcileTracks(initialControls(),s.playlist);s.events=[];s.lastShake=-1e20;s.startedAt=null;s.finishedAt=null;s.members.forEach(m=>m.role=null);}
 function command(s,member,peer,c,now){
  if(c.epoch!==s.epoch)throw new Error('연결 정보가 바뀌었어요. 다시 시도해주세요.');
  if(c.name==='leave'){
@@ -111,7 +112,7 @@ export function stepSession(previous,profiles,now,random=Math.random){
  s.revision=previous.revision+1;return s;
 }
 export function viewSession(s,id,now=Date.now()){
- return {epoch:s.epoch,phase:s.phase,deadline:s.deadline===null?null:s.deadline/1000,role:s.members.find(m=>m.id===id)?.role||null,
+ return {countdownMs:s.phase==='countdown'?Math.max(0,Math.min(COUNTDOWN_MS,s.deadline-s.hostTime)):null,epoch:s.epoch,phase:s.phase,deadline:s.deadline===null?null:s.deadline/1000,role:s.members.find(m=>m.id===id)?.role||null,
   admitted:s.members.some(m=>m.id===id),online:s.members.filter(m=>now-m.lastSeen<15000).length,remaining:s.remaining,round:s.round,revision:s.revision,
   serverTime:now/1000,color:s.phase==='complete'?'#ffff45':COLORS[(100-s.remaining)%COLORS.length],playlist:copy(s.playlist),playlistVersion:s.playlistVersion,controls:copy(s.controls),startedAt:s.startedAt,finishedAt:s.finishedAt};
 }
