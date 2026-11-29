@@ -1,4 +1,4 @@
-export const ACTIONS=Object.freeze([{id:'scratch',name:'스크래치'},{id:'eq',name:'EQ'},{id:'volume',name:'볼륨'},{id:'jump',name:'점프'},{id:'rest',name:'쉬기'}]);
+export const ACTIONS=Object.freeze([{id:'scratch',name:'스크래치'},{id:'eq',name:'EQ'},{id:'volume',name:'볼륨'},{id:'tempo',name:'템포'}]);
 const vector=value=>value&&[value.x,value.y,value.z].every(Number.isFinite)?{x:value.x,y:value.y,z:value.z}:null;
 export function readAcceleration(event){
  const linear=vector(event.acceleration),gravity=vector(event.accelerationIncludingGravity),value=linear||gravity;
@@ -6,7 +6,7 @@ export function readAcceleration(event){
 }
 const ms=value=>Math.round(Math.max(0,value)*1000)/1000;
 export class RecordingSession {
- constructor({samples=[],now=()=>performance.now(),wallNow=()=>Date.now(),id=()=>crypto.randomUUID()}={}){Object.assign(this,{now,wallNow,id});this.samples=[...samples].sort((a,b)=>a.sequence-b.sequence);this.active=null;}
+ constructor({samples=[],now=()=>performance.now(),wallNow=()=>Date.now(),id=()=>crypto.randomUUID()}={}){Object.assign(this,{now,wallNow,id});this.samples=samples.map(sample=>sample.actionId==='jump'?{...sample,actionId:'tempo',action:'템포'}:sample).sort((a,b)=>a.sequence-b.sequence);this.active=null;}
  start(actionId){
   if(this.active)throw new Error('진행 중인 기록을 먼저 종료해주세요.');const action=ACTIONS.find(a=>a.id===actionId);if(!action)throw new Error('동작을 먼저 선택해주세요.');
   this.started=this.now();this.active={id:this.id(),sequence:Math.max(0,...this.samples.map(s=>s.sequence))+1,actionId:action.id,action:action.name,startedAt:new Date(this.wallNow()).toISOString(),points:[]};return this.active;

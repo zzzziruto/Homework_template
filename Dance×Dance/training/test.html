@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="ko"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>동작 테스트 · Dance×Dance</title>
+<link rel="stylesheet" href="../recorder/style.css?v=motion4"><link rel="stylesheet" href="style.css">
+<script defer src="https://cdn.jsdelivr.net/npm/ml5@1.3.1/dist/ml5.min.js" integrity="sha384-NgzCgVhddHQwesiM5Dq8em6DAvdTY+QeVyoFKp5puZW69cfMYRBCep1t37Ibt8S0" crossorigin="anonymous"></script>
+<script type="module" src="live.mjs"></script>
+</head><body><main>
+<header><p class="brand">DANCE×DANCE</p><h1>동작 테스트</h1><nav><a href="./">맥 학습 페이지 ↗</a></nav></header>
+<section class="panel"><h2>모델 선택</h2><p id="model-status" role="status">기본 모델을 불러오는 중…</p>
+<label for="model">맥에서 저장한 모델로 바꾸기</label><input id="model" type="file" accept=".json,application/json"></section>
+<section class="panel"><h2>센서 판정</h2><button id="sensor" disabled>센서 켜기</button>
+<p class="note" id="signal" role="status">아이폰에서 움직임 접근을 허용해주세요.</p>
+<div class="result"><strong id="prediction">대기 중</strong><p><output id="score">0</output>점</p></div>
+<p class="note">스크래치, EQ, 볼륨, 템포(점프) 중 하나를 해보세요. 움직임이 충분하고 같은 동작이 연속 두 번 확실하게 판정되면 1점이에요. 같은 동작을 다시 채점하려면 잠시 멈춰주세요.</p></section>
+</main></body></html>

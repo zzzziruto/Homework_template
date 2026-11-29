@@ -1,5 +1,5 @@
 import {createMotionSensor} from '../motion.mjs?v=20261129-transfer1';
-import {RecordingSession,readAcceleration,ACTIONS} from './recording.mjs?v=20261129-recorder1';
+import {RecordingSession,readAcceleration,ACTIONS} from './recording.mjs?v=motion4';
 import {RecordingStore} from './store.mjs?v=20261129-recorder1';
 import {createRecordingFile,shareRecording,downloadRecording} from './export.mjs?v=20261129-recorder1';
 const $=selector=>document.querySelector(selector),store=new RecordingStore();

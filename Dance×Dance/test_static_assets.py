@@ -21,6 +21,8 @@ class StaticAssetTests(unittest.TestCase):
                              'track-files.mjs', 'track-settings.mjs', 'track-transfer.mjs', 'ui-icons.mjs', 'controller-playlist.mjs', 'peer-file-link.mjs', 'file-relay.mjs', 'countdown.mjs', 'moves.mjs',
                              'recorder/index.html', 'recorder/app.mjs', 'recorder/style.css', 'recorder/recording.mjs', 'recorder/export.mjs', 'recorder/store.mjs',
                              'audio/audio-session.mjs', 'audio/audio-engine.mjs',
+                             'training/index.html','training/test.html','training/style.css','training/windows.mjs',
+                             'training/model.mjs','training/train.mjs','training/live.mjs','training/default-model.json',
                              'audio/scratch-worklet.mjs', 'audio/buffer-deck.mjs',
                              'audio/playback-display.mjs', 'vendor/p5.party-0.16.0.js',
                              'vendor/soundtouch-processor-2.1.1.js',

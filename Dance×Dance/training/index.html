@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ko"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>동작 학습 · Dance×Dance</title>
+<link rel="stylesheet" href="../recorder/style.css?v=motion4"><link rel="stylesheet" href="style.css">
+<script defer src="https://cdn.jsdelivr.net/npm/ml5@1.3.1/dist/ml5.min.js" integrity="sha384-NgzCgVhddHQwesiM5Dq8em6DAvdTY+QeVyoFKp5puZW69cfMYRBCep1t37Ibt8S0" crossorigin="anonymous"></script>
+<script type="module" src="train.mjs"></script>
+</head><body><main>
+<header><p class="brand">DANCE×DANCE</p><h1>동작 학습</h1><nav><a href="test.html">아이폰 동작 테스트 ↗</a> · <a href="../recorder/">동작 기록 ↗</a></nav></header>
+<section class="panel"><h2>학습 데이터</h2>
+<label for="dataset">맥에서 DanceDance-motion-training.json 선택</label>
+<input type="file" id="dataset" accept=".json,application/json">
+<p class="note">각 동작의 원본 기록 약 20%를 검증용으로 먼저 분리해요. 각 기록을 0.3초 간격으로 1.2초씩 잘라 사용해요. 템포는 점프 동작이에요.</p>
+<p id="counts"></p><button id="train" disabled>학습 시작</button><p class="note" id="status" role="status">파일을 선택해주세요.</p></section>
+<section class="panel" id="report" hidden><h2>검증 결과</h2>
+<p id="summary"></p><p class="note">행은 실제 동작, 열은 모델의 1순위 예측이에요. 대각선 밖의 숫자는 두 동작을 혼동한 구간 수예요.</p>
+<div class="table-wrap"><table id="matrix"><caption>검증 구간별 혼동 행렬</caption></table></div>
+<p class="note" id="accepted"></p>
+<h3>검증 기록 테스트</h3><label for="record">원본 기록</label><select id="record"></select>
+<label for="segment">기록 안의 구간</label><input type="range" id="segment" min="0" value="0" step="1"><output id="preview"></output>
+<button id="save">모델 저장</button><p class="note">저장한 모델 JSON을 아이폰으로 보내 테스트 화면에서 열 수 있어요.</p></section>
+</main></body></html>
