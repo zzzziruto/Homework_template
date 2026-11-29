@@ -22,6 +22,7 @@ class StaticAssetTests(unittest.TestCase):
                              'recorder/index.html', 'recorder/app.mjs', 'recorder/style.css', 'recorder/recording.mjs', 'recorder/export.mjs', 'recorder/store.mjs',
                              'audio/audio-session.mjs', 'audio/audio-engine.mjs',
                              'training/index.html','training/test.html','training/style.css','training/windows.mjs',
+                             'DanceDance-motion-model.json','mission-motion.mjs','game-model.mjs','training/recognizer.mjs',
                              'training/model.mjs','training/train.mjs','training/live.mjs','training/default-model.json',
                              'audio/scratch-worklet.mjs', 'audio/buffer-deck.mjs',
                              'audio/playback-display.mjs', 'vendor/p5.party-0.16.0.js',
@@ -47,7 +48,7 @@ class StaticAssetTests(unittest.TestCase):
             root = Path(directory)
             (root / 'assets').mkdir()
             (root / 'audio').mkdir()
-            for relative in ('.certificates/server.key', 'data/session.json', 'server.py'):
+            for relative in ('.certificates/server.key', 'data/session.json', 'DanceDance-motion-training.json', 'server.py'):
                 target = root / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text('private fixture')

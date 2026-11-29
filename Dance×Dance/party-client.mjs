@@ -1,4 +1,4 @@
-import {PROTOCOL,createSession,stepSession,viewSession} from './session.mjs?v=20261129-moves1';
+import {PROTOCOL,createSession,stepSession,viewSession} from './session.mjs?v=20261130-mission1';
 const unique=()=>crypto.randomUUID();
 const clone=value=>JSON.parse(JSON.stringify(value));
 export const HOST_LEASE_MS=5000;
@@ -7,8 +7,8 @@ export const STATE_EVENT='dance-session-state-v1';
 export const STATE_REQUEST_EVENT='dance-session-request-v1';
 function validSnapshot(s,authority){
  return s?.protocol===PROTOCOL&&s.authority===authority&&typeof s.epoch==='string'&&Number.isSafeInteger(s.revision)
-  &&Number.isSafeInteger(s.round)&&Number.isInteger(s.remaining)&&s.remaining>=0&&s.remaining<=100
-  &&['waiting','countdown','role','playing','complete'].includes(s.phase)&&Array.isArray(s.members)&&Array.isArray(s.playlist)
+  &&Number.isSafeInteger(s.round)&&Number.isInteger(s.remaining)&&s.remaining>=0&&s.remaining<=30
+  &&['waiting','countdown','role','preparing','playing','complete'].includes(s.phase)&&Array.isArray(s.members)&&Array.isArray(s.playlist)
   &&s.controls&&typeof s.controls==='object'&&s.acks&&typeof s.acks==='object';
 }
 export function selectAuthority(profiles,now){
@@ -49,10 +49,10 @@ export class PartyClient{
    this.me=await this.party.loadMyShared({profile:{},snapshot:null});
    if(this.destroyed)return;
    this.onClockPing=data=>{
-    if(this.isAuthority&&!this.leaving&&data&&typeof data.stream==='string'&&Number.isFinite(data.sentAt))this.party.emit('clock-pong',{stream:data.stream,sentAt:data.sentAt,hostAt:Date.now()});
+    if(this.isAuthority&&!this.leaving&&data&&typeof data.stream==='string'&&Number.isFinite(data.sentAt))this.party.emit('clock-pong',{stream:data.stream,authority:this.stream,sentAt:data.sentAt,hostAt:Date.now()});
    };
    this.onClockPong=data=>{
-    if(data?.stream!==this.stream||!Number.isFinite(data.hostAt)||!Number.isFinite(data.sentAt))return;
+    if(data?.stream!==this.stream||data.authority!==this.clockAuthority||!Number.isFinite(data.hostAt)||!Number.isFinite(data.sentAt))return;
     const now=Date.now();if(now-data.sentAt>2000)return;
     this.offset=data.hostAt-(data.sentAt+now)/2;this.clockSynced=true;
    };
@@ -96,7 +96,7 @@ export class PartyClient{
  publishState(force=false){
   if(!this.isAuthority||!this.hostState||this.destroyed||this.leaving)return;
   const s=this.hostState,now=Date.now();
-  const key=JSON.stringify([this.stream,s.epoch,s.round,s.phase,s.remaining,s.dancerMove,s.members.map(m=>[m.id,m.role])]);
+  const key=JSON.stringify([this.stream,s.epoch,s.round,s.phase,s.remaining,s.cue,s.deadline,s.result,s.dancerMove,s.members.map(m=>[m.id,m.role])]);
   if(!force&&key===this.lastBroadcastKey&&now-this.lastBroadcastAt<1000)return;
   this.lastBroadcastKey=key;this.lastBroadcastAt=now;
   this.party.emit(STATE_EVENT,{authority:this.stream,snapshot:clone(s)});
@@ -128,8 +128,8 @@ export class PartyClient{
     const sameEpoch=this.shared.snapshot?candidates.filter(s=>s.epoch===this.shared.snapshot.epoch):candidates;
     const backup=sameEpoch.sort((a,b)=>b.revision-a.revision)[0];
     this.hostState=clone(backup||createSession(unique(),now,this.initialPlaylist));
-    if(this.clockSynced&&this.offset){const shift=-this.offset;for(const key of ['deadline','startedAt','finishedAt','hostTime','lastShake'])if(Number.isFinite(this.hostState[key]))this.hostState[key]+=shift;this.hostState.members.forEach(m=>m.lastSeen+=shift);this.hostState.revision++;}
-    this.offset=0;this.clockSynced=true;takeover=true;}
+    if(backup&&this.offset){const shift=-this.offset;for(const key of ['deadline','startedAt','finishedAt','hostTime'])if(Number.isFinite(this.hostState[key]))this.hostState[key]+=shift;this.hostState.members.forEach(m=>m.lastSeen+=shift);this.hostState.revision++;}
+    this.offset=0;this.clockAuthority=this.stream;this.clockSynced=true;takeover=true;}
    if(this.hostState.authority!==this.stream){this.hostState.authority=this.stream;this.hostState.revision++;takeover=true;}
    const next=stepSession(this.hostState,dedup,now);
    if(next||takeover){if(next)this.hostState=next;this.shared.snapshot=clone(this.hostState);}
@@ -140,6 +140,10 @@ export class PartyClient{
    this.lastStateRequestAt=now;this.party.emit(STATE_REQUEST_EVENT,{stream:this.stream,to:authority.stream});
   }
   if(!snapshot||snapshot.protocol!==PROTOCOL)return;
+  if(!host&&this.clockAuthority!==snapshot.authority){
+   this.clockAuthority=snapshot.authority;this.clockSynced=false;
+   this.offset=snapshot.hostTime-now;this.syncClock();
+  }
   // Keep a per-device copy so a replacement host or a reloaded peer can resume.
   if(this.me.snapshot?.epoch!==snapshot.epoch||this.me.snapshot?.revision!==snapshot.revision)this.me.snapshot=clone(snapshot);
   if(host)this.publishState();

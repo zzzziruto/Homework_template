@@ -304,6 +304,7 @@ class Handler(BaseHTTPRequestHandler):
             if public not in ('index.html','app.js','style.css','session.mjs','party-client.mjs','motion.mjs',
                               'tracks.mjs','track-files.mjs','track-settings.mjs','track-transfer.mjs','ui-icons.mjs','controller-playlist.mjs','peer-file-link.mjs','file-relay.mjs','countdown.mjs','moves.mjs','recorder/index.html','recorder/app.mjs','recorder/style.css','recorder/recording.mjs','recorder/export.mjs','recorder/store.mjs',
                               'training/index.html','training/test.html','training/style.css','training/windows.mjs',
+                              'DanceDance-motion-model.json','game-model.mjs','mission-motion.mjs','training/recognizer.mjs',
                               'training/model.mjs','training/train.mjs','training/live.mjs','training/default-model.json') and not public.startswith(('assets/','vendor/','audio/','music/')):
                 return self.reply(404,dict(error='없는 페이지예요.'))
             return self.reply(200,file.read_bytes(),mimetypes.guess_type(file.name)[0] or 'application/octet-stream')

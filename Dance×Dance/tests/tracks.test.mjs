@@ -6,7 +6,7 @@ function fixture(){
  let state=createSession('tracks',0),now=0;
  const tick=at=>{now=at;peers.forEach(p=>p.observedAt=now);state=stepSession(state,peers,now,()=>0)||state;};
  const send=(i,name,body)=>{const p=peers[i];p.command={seq:(state.acks[p.stream]?.seq||0)+1,epoch:state.epoch,round:state.round,name,body};tick(now+10);};
- tick(0);tick(5000);return {peers,send,get state(){return state;}};
+ tick(0);tick(5000);send(0,'ready',{epoch:state.epoch,round:state.round});return {peers,send,get state(){return state;}};
 }
 test('track metadata is bounded to four unique local or content-addressed MP3 tracks',()=>{
  const upload={id:'file-'+'a'.repeat(64),title:'My song',artist:'Artist',bpm:120,duration:200,size:1000};
@@ -23,7 +23,7 @@ test('an observer reorders shared tracks without joining or interrupting either 
  assert.equal(f.state.members.length,2);assert.ok(f.state.members.every(m=>m.id!==f.peers[2].id));
  assert.equal(f.state.controls.trackL,'bad-romance');assert.equal(f.state.controls.padL,0);
  assert.equal(f.state.controls.playingL,true);assert.equal(f.state.controls.playingR,true);assert.equal(f.state.controls.tempoR,.8);
- assert.equal(f.state.remaining,100);assert.equal(f.state.phase,'playing');
+ assert.equal(f.state.remaining,30);assert.equal(f.state.phase,'playing');
 });
 test('deleting a selected song stops only that deck and keeps the other song and tempo',()=>{
  const f=fixture();f.send(1,'controls',{patch:{padR:2}});f.send(1,'controls',{patch:{playingL:true,playingR:true,tempoL:.9,tempoR:.8}});

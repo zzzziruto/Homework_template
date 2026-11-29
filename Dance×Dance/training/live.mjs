@@ -1,35 +1,26 @@
 import { createMotionSensor } from '../motion.mjs';
-import { readAcceleration } from '../recorder/recording.mjs?v=motion4';
-import { describeWindow, decision, moving, ScoreGate, names, GAP_MS, STEP_MS, WINDOW_MS } from './windows.mjs';
+import { MotionRecognizer } from './recognizer.mjs';
+import { ScoreGate, names } from './windows.mjs';
 import { restore } from './model.mjs';
 
 const $ = id => document.getElementById(id);
 const display = {...names, still:'정지', unsure:'불확실'};
-let model, points = [], gate = new ScoreGate(), lastPrediction = -Infinity, score = 0;
+let model, recognizer, gate = new ScoreGate(), score = 0;
 let attempt = 0, checking = false;
 
 function resetWindow() {
-  points = [];
+  recognizer?.reset();
   gate = new ScoreGate();
-  lastPrediction = -Infinity;
   $('prediction').textContent = '동작 대기 중';
 }
 function onSample(event) {
-  const reading = readAcceleration(event);
-  if (!model || !reading) return;
-  const now = performance.now(), previous = points.at(-1);
-  if (previous && (now - previous.tMs > GAP_MS || previous.source !== reading.source)) resetWindow();
-  if (points.at(-1)?.tMs === now) return;
-  points.push({...reading, tMs:now});
-  const start = now - WINDOW_MS;
-  while (points.length > 1 && points[1].tMs <= start) points.shift();
-  if (points[0].tMs > start || now - lastPrediction < STEP_MS) return;
-  lastPrediction = now;
+  if (!recognizer) return;
   try {
-    const window = describeWindow(points, start);
-    if (!window) { resetWindow(); return; }
-    const results = moving(window) ? model.classifySync(window.features) : [];
-    const verdict = decision(window, results);
+    const sample = recognizer.sample(event, performance.now());
+    if (!sample) return;
+    if (sample.interrupted) gate = new ScoreGate();
+    const {verdict} = sample;
+    if (!verdict) return;
     $('prediction').textContent = display[verdict];
     score += gate.update(verdict);
     $('score').textContent = score;
@@ -80,6 +71,7 @@ async function selectModel(file) {
     const next = await restore(json);
     model?.dispose();
     model = next;
+    recognizer = new MotionRecognizer(next);
     score = 0;
     $('score').textContent = '0';
     $('model-status').textContent = file ? file.name : '기본 모델 · 4개 동작';
@@ -97,7 +89,7 @@ $('model').onchange = () => { if ($('model').files[0]) selectModel($('model').fi
 document.addEventListener('visibilitychange', () => { if (document.hidden) stop('다시 시작하려면 센서 켜기를 눌러주세요.'); });
 window.addEventListener('pagehide', () => stop('다시 시작하려면 센서 켜기를 눌러주세요.'));
 setInterval(() => {
-  if (sensor.enabled && points.length && performance.now() - points.at(-1).tMs > 500) {
+  if (sensor.enabled && recognizer?.points.length && performance.now() - recognizer.points.at(-1).tMs > 500) {
     resetWindow();
     $('prediction').textContent = '센서 신호 대기 중';
   }

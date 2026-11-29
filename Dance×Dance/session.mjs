@@ -2,17 +2,18 @@ import {MOVE_KINDS} from './moves.mjs?v=20261129-moves1';
 import {COUNTDOWN_MS} from './countdown.mjs?v=20261129-countdown1';
 // Pure session rules. Only the p5.party host publishes the returned state.
 import {defaultTracks,reconcileTracks,validateTracks} from './tracks.mjs?v=20261129-transfer1';
-export const PROTOCOL=10;
+export const PROTOCOL=11;
+export const GOAL=30, PLAY_MS=90000;
 export const COLORS=['#ff00ff','#ceff60','#00e5e9','#ff98da','#ff7845'];
 const copy=value=>JSON.parse(JSON.stringify(value));
 const validId=value=>typeof value==='string'&&/^[a-f0-9-]{16,64}$/.test(value);
 export function initialControls(){return {angleL:0,angleR:0,tempoL:.5,tempoR:.5,volumeL:.8,volumeR:.3,padL:1,padR:1,trackL:'bad-romance',trackR:'bad-romance',pressedL:null,pressedR:null,playingL:false,playingR:false,eqHiL:0,eqMidL:0,eqLowL:0,eqHiR:0,eqMidR:0,eqLowR:0};}
 export function createSession(epoch,now=Date.now(),tracks=defaultTracks()){
  const playlist=validateTracks(tracks);
- return {protocol:PROTOCOL,epoch,revision:0,phase:'waiting',deadline:null,startedAt:null,finishedAt:null,remaining:100,round:1,dancerMove:null,playlist,playlistVersion:0,controls:reconcileTracks(initialControls(),playlist),members:[],acks:{},excluded:[],events:[],lastShake:-1e20,hostTime:now};
+ return {protocol:PROTOCOL,epoch,revision:0,phase:'waiting',deadline:null,startedAt:null,finishedAt:null,remaining:GOAL,round:1,dancerMove:null,playlist,playlistVersion:0,controls:reconcileTracks(initialControls(),playlist),members:[],acks:{},excluded:[],events:[],result:null,cue:0,hostTime:now};
 }
-function begin(s,now){s.phase='countdown';s.deadline=now+COUNTDOWN_MS;s.hostTime=now;s.remaining=100;s.dancerMove=null;s.controls=reconcileTracks(initialControls(),s.playlist);s.events=[];s.lastShake=-1e20;s.startedAt=null;s.finishedAt=null;s.members.forEach(m=>m.role=null);}
-function command(s,member,peer,c,now){
+function begin(s,now){s.phase='countdown';s.deadline=now+COUNTDOWN_MS;s.hostTime=now;s.remaining=GOAL;s.dancerMove=null;s.controls=reconcileTracks(initialControls(),s.playlist);s.events=[];s.result=null;s.cue=0;s.startedAt=null;s.finishedAt=null;s.members.forEach(m=>m.role=null);}
+function command(s,member,peer,c,now,bothPresent){
  if(c.epoch!==s.epoch)throw new Error('연결 정보가 바뀌었어요. 다시 시도해주세요.');
  if(c.name==='leave'){
   s.excluded=[...s.excluded,peer.stream].slice(-32);s.members=s.members.filter(m=>m.id!==member.id);
@@ -25,12 +26,22 @@ function command(s,member,peer,c,now){
   if(s.phase!=='complete')throw new Error('완료 후 다시 시작할 수 있어요.');
   s.round++;if(s.members.length===2&&s.members.every(m=>now-m.lastSeen<15000))begin(s,now);else{s.phase='waiting';s.deadline=null;}return;
  }
- if(c.name==='shake'){
+ if(c.name==='ready'){
+  if(member.role!=='dancer')throw new Error('댄서 기기에서 준비해주세요.');
+  if(s.phase==='preparing'&&c.body?.epoch===s.epoch&&c.body?.round===s.round&&bothPresent){
+   s.phase='playing';s.startedAt=now;s.hostTime=now;s.deadline=now+PLAY_MS;
+  }
+  return;
+ }
+ if(c.name==='gesture'){
   if(member.role!=='dancer')throw new Error('댄서의 움직임만 기록해요.');
-  if(typeof c.body?.event!=='string'||!c.body.event||c.body.event.length>100)throw new Error('움직임 정보가 올바르지 않아요.');
-  if(s.phase!=='playing'||s.events.includes(c.body.event)||now-s.lastShake<250)return;
-  s.events=[...s.events,c.body.event].slice(-1000);s.lastShake=now;s.remaining=Math.max(0,s.remaining-1);
-  if(s.remaining===0){s.phase='complete';s.finishedAt=now;s.controls.pressedL=s.controls.pressedR=null;s.controls.playingL=s.controls.playingR=false;}return;
+  const hit=c.body;
+  if(s.phase!=='playing'||!s.dancerMove||hit?.epoch!==s.epoch||hit.round!==s.round||
+     hit.cue!==s.cue||hit.kind!==s.dancerMove.kind)return;
+  if(typeof hit.event!=='string'||!hit.event||hit.event.length>100||s.events.includes(hit.event))return;
+  s.events.push(hit.event);
+  if(--s.remaining===0)finish(s,'success',now);
+  return;
  }
  if(c.name==='move'){
   if(member.role!=='dj')throw new Error('DJ만 동작을 보낼 수 있어요.');
@@ -39,6 +50,7 @@ function command(s,member,peer,c,now){
   if(move?.epoch!==s.epoch||move?.round!==s.round)throw new Error('새 라운드가 시작됐어요.');
   if(!MOVE_KINDS.includes(move.kind)||!Number.isSafeInteger(move.serial)||move.serial<1)throw new Error('올바르지 않은 DJ 동작이에요.');
   if(s.dancerMove?.stream===peer.stream&&move.serial<=s.dancerMove.serial)return;
+  if(s.dancerMove?.kind!==move.kind)s.cue++;
   s.dancerMove={kind:move.kind,serial:move.serial,stream:peer.stream};return;
  }
  if(c.name==='controls'){
@@ -66,8 +78,13 @@ function command(s,member,peer,c,now){
  }
  throw new Error('알 수 없는 요청이에요.');
 }
+function finish(s,result,now){
+ s.phase='complete';s.result=result;s.finishedAt=now;
+ s.controls.pressedL=s.controls.pressedR=null;s.controls.playingL=s.controls.playingR=false;
+}
 export function stepSession(previous,profiles,now,random=Math.random){
  const s=copy(previous);const before=JSON.stringify(s);
+ if(s.phase==='playing'&&now>=s.deadline)finish(s,'timeout',s.deadline);
  const all=profiles.filter(p=>p&&p.protocol===PROTOCOL&&validId(p.id)&&validId(p.stream)&&Number.isFinite(p.observedAt));
  // One active tab per physical device; observers never reserve either player slot.
  const mobile=new Map();for(const p of all){
@@ -78,7 +95,7 @@ export function stepSession(previous,profiles,now,random=Math.random){
  for(const m of [...s.members]){
   const p=mobile.get(m.id);
   if(p){m.lastSeen=p.observedAt;m.stream=p.stream;}
-  else if(all.some(p=>p.id===m.id&&p.stream===m.stream&&p.active===false)||now-m.lastSeen>=60000){s.members=s.members.filter(x=>x.id!==m.id);removed=true;}
+  else if(all.some(p=>p.id===m.id&&p.stream===m.stream&&p.active===false)||(s.phase!=='playing'&&now-Math.max(m.lastSeen,s.finishedAt??-Infinity)>=60000)){s.members=s.members.filter(x=>x.id!==m.id);removed=true;}
  }
  if(removed){if(s.phase!=='complete'||!s.members.length){s.phase='waiting';s.deadline=null;s.members.forEach(m=>m.role=null);s.round++;}s.controls.pressedL=s.controls.pressedR=null;}
  const newcomers=[...mobile.values()].sort((a,b)=>a.joinedAt-b.joinedAt||a.id.localeCompare(b.id));
@@ -95,7 +112,7 @@ export function stepSession(previous,profiles,now,random=Math.random){
  if(s.phase==='countdown'&&now>=s.deadline){
   const dancer=random()<.5?0:1;s.members.forEach((m,i)=>m.role=i===dancer?'dancer':'dj');s.phase='role';s.deadline+=2000;
  }
- if(s.phase==='role'&&now>=s.deadline){s.phase='playing';s.startedAt=s.deadline;s.deadline=null;}
+ if(s.phase==='role'&&now>=s.deadline){s.phase='preparing';s.deadline=null;}
  // Computers manage tracks without taking a mobile player slot.
  for(const p of all){
   const c=p.command;
@@ -109,10 +126,11 @@ export function stepSession(previous,profiles,now,random=Math.random){
   }catch(e){error=e.message;}
   s.acks[p.stream]={seq:c.seq,error};
  }
- for(const member of [...s.members]){
+ // Apply a simultaneous DJ cue change before evaluating any dancer report.
+ for(const member of [...s.members].sort((a,b)=>Number(b.role==='dj')-Number(a.role==='dj'))){
   const p=mobile.get(member.id);if(!p||p.stream!==member.stream)continue;
   const c=p.command;if(!c||!Number.isSafeInteger(c.seq)||c.seq<1||c.seq<=(s.acks[p.stream]?.seq||0))continue;
-  let error=null;try{command(s,member,p,c,now);}catch(e){error=e.message;}
+  let error=null;try{command(s,member,p,c,now,bothLive&&s.members.every(m=>mobile.get(m.id)?.visible!==false&&now-m.lastSeen<5000));}catch(e){error=e.message;}
   s.acks[p.stream]={seq:c.seq,error};
  }
  if(now-s.hostTime>=1000)s.hostTime=now;
@@ -122,7 +140,7 @@ export function stepSession(previous,profiles,now,random=Math.random){
  s.revision=previous.revision+1;return s;
 }
 export function viewSession(s,id,now=Date.now()){
- return {dancerMove:s.dancerMove?copy(s.dancerMove):null,countdownMs:s.phase==='countdown'?Math.max(0,Math.min(COUNTDOWN_MS,s.deadline-s.hostTime)):null,epoch:s.epoch,phase:s.phase,deadline:s.deadline===null?null:s.deadline/1000,role:s.members.find(m=>m.id===id)?.role||null,
+ return {result:s.result,cue:s.cue,dancerMove:s.dancerMove?copy(s.dancerMove):null,countdownMs:s.phase==='countdown'?Math.max(0,Math.min(COUNTDOWN_MS,s.deadline-s.hostTime)):null,epoch:s.epoch,phase:s.phase,deadline:s.deadline===null?null:s.deadline/1000,role:s.members.find(m=>m.id===id)?.role||null,
   admitted:s.members.some(m=>m.id===id),online:s.members.filter(m=>now-m.lastSeen<15000).length,remaining:s.remaining,round:s.round,revision:s.revision,
-  serverTime:now/1000,color:s.phase==='complete'?'#ffff45':COLORS[(100-s.remaining)%COLORS.length],playlist:copy(s.playlist),playlistVersion:s.playlistVersion,controls:copy(s.controls),startedAt:s.startedAt,finishedAt:s.finishedAt};
+  serverTime:now/1000,color:s.result==='success'?'#ffff45':COLORS[(GOAL-s.remaining)%COLORS.length],playlist:copy(s.playlist),playlistVersion:s.playlistVersion,controls:copy(s.controls),startedAt:s.startedAt,finishedAt:s.finishedAt};
 }

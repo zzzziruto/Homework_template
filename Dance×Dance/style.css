@@ -744,4 +744,15 @@ dialog.track-settings {
 .dancer-moves [data-move="volume"] { --move-height: 53%; --move-top: 51.5%; --move-left: 47%; }
 .dancer-moves [data-move="tempo"] { --move-height: 68%; --move-top: 44%; }
 #move-waiting { text-align: center; font-size: clamp(20px, 5.5vw, 36px); font-weight: 700; line-height: 1.5; padding: 20px; }
-.dancer.showing-move > .big-number, .dancer.showing-move > .motion-tools { display: none; }
+/* Reserve separate bands for the clock, complete PNG and shared count. */
+.dancer.showing-move { background: #f0f; }
+.dancer.showing-move .dancer-moves { inset: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+#mission-time, .dancer.showing-move > .big-number {
+  position: absolute; left: 50%; transform: translateX(-50%); margin: 0;
+  line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums;
+}
+#mission-time { top: max(2%, env(safe-area-inset-top)); color: white; font-size: min(9vw, 7svh); }
+.dancer.showing-move > .big-number { bottom: max(2%, env(safe-area-inset-bottom)); font-size: min(20vw, 12svh); }
+.prepare { display: grid; place-items: center; text-align: center; padding: 24px; }
+.prepare h1 { color: var(--cyan); }
+.prepare p { line-height: 1.6; }

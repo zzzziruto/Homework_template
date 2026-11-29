@@ -1,6 +1,8 @@
+import {MissionMotion} from './mission-motion.mjs';
+import {loadGameModel} from './game-model.mjs';
 import {MoveSender,MoveDisplay} from './moves.mjs?v=20261129-moves1';
 import {CountdownDisplay} from './countdown.mjs?v=20261129-countdown1';
-import { PartyClient } from './party-client.mjs?v=20261129-moves1';
+import { PartyClient } from './party-client.mjs?v=20261130-mission1';
 import { createMotionSensor } from './motion.mjs?v=20261129-transfer1';
 import {DJMixer} from './audio/dj-mixer.mjs?v=20261129-transfer1';
 import {scratchVelocity} from './audio/scratch-core.mjs?v=20261129-transfer1';
@@ -14,7 +16,7 @@ import {TrackSettings} from './track-settings.mjs?v=20261129-transfer1';
 import {icon} from './ui-icons.mjs?v=20261129-transfer1';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
-const APP_VERSION = '20261129-moves1';
+const APP_VERSION = '20261130-mission1';
 const countdownDisplay=new CountdownDisplay();
 const moveDisplay=new MoveDisplay({waiting:$('#move-waiting'),images:$$('[data-move]')});
 const moveSender=new MoveSender({request:body=>client.request('move',body),onError:error=>notify(error.message)});
@@ -34,7 +36,9 @@ if (!device) {
   localStorage.setItem(DEVICE_KEY,device);
 }
 let state=null, online=false, joined=false, closed=false, pending={}, inFlight={}, sending=false, sendTimer;
-let lastShake=-Infinity, shakeArmed=true, previousGravity=null, motionEnabled=false;
+let motionEnabled=false, motionAttempt=0, enabling=false, readyPending=false;
+let mission=null, modelLoading=false, motionError='', targetKey='', sessionKey='';
+let timerRound='', endsAt=0;
 let wheelDrag=null, sliderDrag=null, angles={L:0,R:0}, lastServerAngles={L:null,R:null};
 let celebration='', messageTimer, connectionTimer, visibleScreen='';
 const sides=['L','R'],eqDrags=new Map();
@@ -90,19 +94,26 @@ function notify(message) {
   clearTimeout(messageTimer);messageTimer=setTimeout(()=>$('#toast').classList.add('hidden'),4000);
 }
 function showReconnect(show){$$('.reconnect').forEach(el=>el.classList.toggle('hidden',!show));}
-function renderMission(next,changed=false){
-  const complete=next.phase==='complete';
+function renderMission(next){
+  const complete=next.phase==='complete',timeout=next.result==='timeout';
   document.documentElement.style.setProperty('--beat',next.color);
   for(const id of ['#dancer-number','#dj-number']){
-    const number=$(id);number.textContent=complete?'COMPLETE!':next.remaining;
-    number.classList.toggle('complete',complete);number.setAttribute('aria-label',complete?'목표 달성':`남은 흔들기 ${next.remaining}회`);
+    const number=$(id),text=complete?(timeout?'시간 종료':'COMPLETE!'):String(next.remaining);
+    if(number.textContent!==text)number.textContent=text;
+    number.classList.toggle('complete',complete);
+    number.setAttribute('aria-label',complete?(timeout?'시간 종료':'목표 달성'):`남은 동작 ${next.remaining}회`);
   }
-  if(changed){$('#dancer-number').classList.remove('bump');void $('#dancer-number').offsetWidth;$('#dancer-number').classList.add('bump');}
+  if(next.phase==='playing'){
+    const key=next.epoch+':'+next.round;
+    const end=performance.now()+Math.min(90000,Math.max(0,(next.deadline-next.serverTime)*1000));
+    endsAt=timerRound===key?Math.min(endsAt,end):end;timerRound=key;
+  }else timerRound='';
+  $('#mission-time').classList.toggle('hidden',next.phase!=='playing'&&!timeout);
+  drawTime();
 }
 function accept(next) {
   if(closed)return;
   if(state && next.epoch===state.epoch && next.revision<state.revision)return;
-  const changed=state && state.remaining!==next.remaining;
   const newRound=state && state.round!==next.round;
   const removed=(state?.playlist||[]).filter(track=>!track.src&&!next.playlist.some(t=>t.id===track.id));
   if(state&&(state.phase!==next.phase||state.role!==next.role||state.epoch!==next.epoch||newRound))clearDJGestures();
@@ -110,25 +121,26 @@ function accept(next) {
   state=next;
   moveSender.update(next,IS_MOBILE&&online&&!document.hidden);moveDisplay.show(next.dancerMove?.kind);
   // Mission progress must render even if an unrelated track/audio UI fails.
-  renderMission(next,changed);
+  renderMission(next);
+  syncDancer();
   mixer.updateSession(next,IS_MOBILE&&online&&!document.hidden);
   mixer.setPlaylist(next.playlist);
   for(const track of removed){transfer?.drop(track.id);prefetched.delete(track.id);fileProgress.delete(track.id);if(!controllerPlaylist.pending?.some(t=>t.id===track.id))fileStore.remove(track.id).catch(()=>{});}
   trackSettings?.sync(next.playlist,next.playlistVersion);controllerPlaylist.observe(next.playlist);
   prefetchTracks();
   if(newRound){celebration='';clearConfetti();}
-  render(changed);renderTransferStatus();restoreControllerTracks();
+  render();renderTransferStatus();restoreControllerTracks();
 }
 function screen(id) {
   if(visibleScreen!==id){$$('.screen').forEach(el=>el.classList.toggle('hidden',el.id!==id));visibleScreen=id;}
   document.body.classList.toggle('is-dancer',id==='dancer');
 }
-function render(changed=false) {
+function render() {
   if(!state)return;
   if(!IS_MOBILE){
     screen('monitor');
     $('#mobile-count').textContent=`${state.online} / 2`;
-    const labels={waiting:'모바일 기기를 기다리는 중',countdown:'3초 뒤 역할 배정',role:'두 모바일 기기에 역할 배정 중',playing:'DJ와 DANCER가 플레이 중',complete:'둘이 함께 목표 달성!'};
+    const labels={waiting:'모바일 기기를 기다리는 중',countdown:'3초 뒤 역할 배정',role:'두 모바일 기기에 역할 배정 중',preparing:'댄서의 모델과 센서 준비 중',playing:'DJ와 DANCER가 플레이 중',complete:state.result==='timeout'?'시간 종료':'둘이 함께 목표 달성!'};
     $('#mobile-phase').textContent=labels[state.phase]||'';
     $('#connection').textContent=online?'연결됨':'다시 연결하는 중…';
     return;
@@ -142,21 +154,33 @@ function render(changed=false) {
     countdown();
   }else if(phase==='role'){
     screen('role');$('#role-title').textContent=state.role==='dancer'?'DANCER!':'DJ!';
+  }else if(phase==='preparing'||(phase==='playing'&&state.role==='dancer'&&(!mission||!motionEnabled))){
+    screen('prepare');
+    const dancer=state.role==='dancer',button=$('#enable-motion');
+    $('#prepare-title').textContent=dancer?'댄서 준비':'댄서를 기다리는 중';
+    $('#motion-message').textContent=dancer?(motionError||(modelLoading?'동작 모델을 불러오는 중…':enabling?'움직임 접근을 허용해주세요.':motionEnabled?'두 기기의 연결을 확인하는 중…':'센서를 켜면 미션이 시작돼요.')):'댄서의 모델과 센서가 준비되면 시작해요.';
+    button.classList.toggle('hidden',!dancer);
+    button.disabled=modelLoading||enabling||!online||readyPending;
+    button.textContent=!mission&&motionError?'모델 다시 불러오기':motionEnabled?'연결 다시 확인':'센서 켜기';
   }else{
     screen(state.role==='dancer'?'dancer':'dj');
     const complete=phase==='complete';
-    $('#motion-tools').classList.add('hidden');
     $('#dancer').classList.toggle('showing-move',!complete);
     $('#dancer-moves').classList.toggle('hidden',complete);
     $$('.complete-actions').forEach(el=>el.classList.toggle('hidden',!complete));
     $$('.restart').forEach(el=>el.disabled=state.online<2);
     $('#rotate-hint').classList.toggle('hidden',complete);
     if(state.role==='dj')renderControls();
-    if(complete && celebration!==String(state.round)){celebration=String(state.round);confetti();}
+    if(complete && state.result==='success' && celebration!==String(state.round)){celebration=String(state.round);confetti();}
   }
 }
 function countdown(){if(state?.phase==='countdown')$('#waiting-title').textContent=countdownDisplay.seconds();else if(state?.phase==='waiting')$('#waiting-title').textContent='LET’S DANCE!';}
-const countdownTimer=setInterval(countdown,80);
+function drawTime(){
+  const seconds=timerRound?Math.max(0,Math.ceil((endsAt-performance.now())/1000)):state?.result==='timeout'?0:90;
+  const text=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+  if($('#mission-time').textContent!==text)$('#mission-time').textContent=text;
+}
+const countdownTimer=setInterval(()=>{countdown();drawTime();},80);
 function renderControls(){
   if(!state)return;
   const c={...state.controls,...inFlight,...pending};
@@ -209,10 +233,10 @@ const client=new PartyClient({device,mobile:IS_MOBILE,visible:!document.hidden,p
     mixer.updateSession(state,IS_MOBILE&&online&&!document.hidden);if(!online)clearDJGestures();
     $('#connection').textContent=online?'연결됨':status==='connecting'?'연결하는 중…':status==='error'?'연결을 확인해주세요.':'다시 연결하는 중…';
     showReconnect(!online&&status!=='connecting');
-    if(state&&!closed)render();
+    if(state&&!closed){syncDancer();render();}
   },
   onFull(){
-    mixer.halt();clearDJGestures();
+    stopMotion();mixer.halt();clearDJGestures();
     joined=false;closed=true;screen('waiting');$('#waiting-note').textContent='두 사람이 이미 접속 중이에요.';
     transfer?.destroy();
     $('#waiting-title').textContent='LET’S DANCE!';$('#waiting-description').textContent='기존 기기에서 나간 뒤 다시 연결해주세요.';
@@ -233,10 +257,10 @@ async function connect(){
 }
 document.addEventListener('visibilitychange',()=>{if(!closed){
   mixer.updateSession(state,IS_MOBILE&&online&&!document.hidden);
-  if(document.hidden){clearDJGestures();if(canControl())queue({playingL:false,playingR:false},true);}
-  moveSender.update(state,IS_MOBILE&&online&&!document.hidden);client.setVisibility(!document.hidden);if(!document.hidden&&motionEnabled)keepAwake();
+  if(document.hidden){stopMotion();clearDJGestures();if(canControl())queue({playingL:false,playingR:false},true);}
+  moveSender.update(state,IS_MOBILE&&online&&!document.hidden);client.setVisibility(!document.hidden);syncDancer();if(state)render();
 }});
-window.addEventListener('pagehide',()=>{mixer.halt();mixer.engine.context?.suspend().catch(()=>{});});
+window.addEventListener('pagehide',()=>{stopMotion();mixer.halt();mixer.engine.context?.suspend().catch(()=>{});});
 $$('.reconnect').forEach(el=>el.addEventListener('click',()=>{if(closed||!online)location.reload();else connect();}));
 async function act(name,body={}){const next=await client.request(name,body);if(!closed)accept(next);return next;}
 function canControl(){return !closed&&IS_MOBILE&&online&&state?.phase==='playing'&&state.role==='dj';}
@@ -391,24 +415,48 @@ function animateWheels(now){
 }
 wheelFrame=requestAnimationFrame(animateWheels);
 
-async function shake(){
-  if(closed||!online||state?.role!=='dancer'||state.phase!=='playing'||performance.now()-lastShake<320)return;
-  lastShake=performance.now();
-  const event=Array.from(crypto.getRandomValues(new Uint8Array(12)),b=>b.toString(16).padStart(2,'0')).join('');
-  try{await act('shake',{event});}catch(error){notify(error.message);}
+function dancerActive(){
+  return !closed&&online&&!document.hidden&&state?.role==='dancer'&&['preparing','playing'].includes(state.phase);
+}
+function stopMotion(){
+  motionAttempt++;sensor.stop();enabling=false;targetKey='';mission?.setTarget(null);
+  screenLock?.release().catch(()=>{});screenLock=null;
+}
+async function prepareModel(){
+  if(modelLoading||mission)return;
+  modelLoading=true;motionError='';
+  try{
+    const model=await loadGameModel();
+    if(closed)model.dispose();else mission=new MissionMotion(model);
+  }
+  catch(error){motionError=error.message;}
+  finally{modelLoading=false;if(!closed&&state){syncDancer();render();}}
+}
+function syncDancer(){
+  const key=state?state.epoch+':'+state.round:'';
+  if(key!==sessionKey||!dancerActive()){
+    if(enabling||motionEnabled||targetKey)stopMotion();
+    if(key!==sessionKey)motionError='';
+    sessionKey=key;
+  }
+  if(!dancerActive())return;
+  if(!mission&&!motionError&&!modelLoading)prepareModel();
+  const cue=state.phase==='playing'&&motionEnabled&&state.dancerMove?key+':'+state.cue:'';
+  if(cue!==targetKey){targetKey=cue;mission?.setTarget(cue?{kind:state.dancerMove.kind}:null);}
+  if(state.phase==='preparing'&&mission&&motionEnabled&&!readyPending&&!motionError&&state.online===2){
+    readyPending=true;
+    act('ready',{epoch:state.epoch,round:state.round}).catch(error=>{motionError=error.message;})
+      .finally(()=>{readyPending=false;if(!closed&&state)render();});
+  }
 }
 function motion(event){
-  let force=0;const a=event.acceleration;
-  if(a&&[a.x,a.y,a.z].every(Number.isFinite))force=Math.hypot(a.x,a.y,a.z);
-  else{
-    const g=event.accelerationIncludingGravity;
-    if(g&&[g.x,g.y,g.z].every(Number.isFinite)){
-      if(previousGravity)force=Math.hypot(g.x-previousGravity.x,g.y-previousGravity.y,g.z-previousGravity.z);
-      previousGravity={x:g.x,y:g.y,z:g.z};
+  if(!targetKey||!dancerActive()||state.phase!=='playing'||performance.now()>=endsAt)return;
+  try{
+    const count=mission.sample(event,performance.now());
+    for(let i=0;i<count;i++){
+      act('gesture',{epoch:state.epoch,round:state.round,cue:state.cue,kind:state.dancerMove.kind,event:crypto.randomUUID()}).catch(error=>notify(error.message));
     }
-  }
-  if(force<5)shakeArmed=true;
-  if(force>12&&shakeArmed){shakeArmed=false;shake();}
+  }catch(error){stopMotion();motionError=error.message;render();}
 }
 const sensor=createMotionSensor(window,{onSample:motion,onStatus(status){motionEnabled=status==='on';}});
 let screenLock=null,requestingLock=false;
@@ -423,16 +471,18 @@ async function keepAwake(){
   }catch{}finally{requestingLock=false;}
 }
 $('#enable-motion').addEventListener('click',async()=>{
-  if(closed)return;
-  const button=$('#enable-motion');button.disabled=true;
-  $('#motion-message').textContent='접근을 물으면 허용을 눌러주세요.';
+  if(!dancerActive()||enabling)return;
+  motionError='';
+  if(!mission){prepareModel();render();return;}
+  if(motionEnabled){syncDancer();render();return;}
+  const attempt=++motionAttempt;enabling=true;
   try{
-    await sensor.enable();if(closed)return;motionEnabled=true;button.classList.add('hidden');
-    $('#motion-message').textContent='움직임 감지 ON · 폰을 쥐고 춤춰요';keepAwake();
-  }catch(error){if(!closed){$('#motion-message').textContent=error.message;notify(error.message);}}
-  finally{button.disabled=false;}
+    const permission=sensor.enable();render();await permission;
+    if(attempt!==motionAttempt||!dancerActive())return;
+    keepAwake();syncDancer();
+  }catch(error){if(attempt===motionAttempt)motionError=error.message;}
+  finally{if(attempt===motionAttempt){enabling=false;render();}}
 });
-$('#demo-shake').addEventListener('click',shake);
 $$('.restart').forEach(el=>el.addEventListener('click',()=>act('restart').catch(error=>notify(error.message))));
 $('#help-button').addEventListener('click',()=>$('#help').showModal());
 $('#help-button').innerHTML=icon('help');
@@ -447,8 +497,7 @@ async function leaveSession(){
   transfer?.destroy();fileProgress.clear();$('#audio-status').classList.add('hidden');
   clearTimeout(sendTimer);clearTimeout(messageTimer);clearTimeout(connectionTimer);clearInterval(countdownTimer);
   cancelAnimationFrame(wheelFrame);clearConfetti();celebration='';
-  sensor.stop();motionEnabled=false;previousGravity=null;shakeArmed=true;lastShake=-Infinity;
-  screenLock?.release().catch(()=>{});screenLock=null;
+  stopMotion();mission?.recognizer.model.dispose();mission=null;
   wheelDrag=null;sliderDrag=null;$$('.dragging').forEach(el=>el.classList.remove('dragging'));
   localStorage.removeItem(DEVICE_KEY);device=null;
   $('#enable-motion').classList.remove('hidden');$('#motion-message').textContent='';$('#toast').classList.add('hidden');

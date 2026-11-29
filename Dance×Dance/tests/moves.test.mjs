@@ -4,12 +4,12 @@ import {PROTOCOL,createSession,stepSession,viewSession} from '../session.mjs';
 function fixture(){const peers=['a','b','c'].map((c,i)=>({protocol:PROTOCOL,id:c.repeat(36),stream:c.repeat(36),kind:i===2?'observer':'mobile',active:true,joinedAt:0,observedAt:0}));let state=createSession('moves',0),now=0;
  const tick=at=>{now=at;peers.forEach(p=>p.observedAt=now);state=stepSession(state,peers,now,()=>0)||state;};tick(0);tick(5000);
  const send=(i,name,body)=>{const p=peers[i];p.command={seq:(state.acks[p.stream]?.seq||0)+1,epoch:state.epoch,round:state.round,name,body};tick(now+10);};
- return {peers,send,get state(){return state;},move(kind,serial){send(1,'move',{kind,serial,epoch:state.epoch,round:state.round});}};
+ send(0,'ready',{epoch:state.epoch,round:state.round});return {peers,send,get state(){return state;},move(kind,serial){send(1,'move',{kind,serial,epoch:state.epoch,round:state.round});}};
 }
 test('the dancer waits for an actual DJ move and all four actions use the requested PNG mapping',()=>{
  const f=fixture();assert.equal(viewSession(f.state,f.peers[0].id).dancerMove,null);
  for(const [i,kind] of ['scratch','eq','volume','tempo'].entries()){f.move(kind,i+1);assert.equal(viewSession(f.state,f.peers[0].id).dancerMove.kind,kind);assert.ok(MOVE_IMAGES[kind].includes(`/assets/moves/${kind}.png`));}
- assert.equal(f.state.remaining,100);assert.equal(f.state.phase,'playing');
+ assert.equal(f.state.remaining,30);assert.equal(f.state.phase,'playing');
 });
 test('late gestures and audio button/control patches cannot overwrite the last tempo move',()=>{
  const f=fixture();f.move('scratch',1);f.move('volume',2);f.move('tempo',3);const latest=structuredClone(f.state.dancerMove);
