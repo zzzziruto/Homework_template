@@ -512,6 +512,7 @@ body.is-dancer .topbar {
   font-size: 12px;
   color: #777;
 }
+.audio-status { position: absolute; bottom: max(6px, env(safe-area-inset-bottom)); left: 16px; right: 16px; margin: 0; color: #aaa; font-size: 12px; line-height: 1.5; text-align: center; pointer-events: none; }
 #confetti {
   position: fixed;
   inset: 0;

@@ -1,4 +1,4 @@
-import {BUILTIN_TRACKS} from '../tracks.mjs?v=20261129-sync1';
+import {BUILTIN_TRACKS} from '../tracks.mjs?v=20261129-central1';
 export const TEST_TRACK=BUILTIN_TRACKS.find(t=>t.id==='bad-romance');
 export class DeckSettings {
  constructor(track=TEST_TRACK){this.selectTrack(track);}

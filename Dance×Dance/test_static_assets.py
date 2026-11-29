@@ -18,7 +18,7 @@ class StaticAssetTests(unittest.TestCase):
     def test_preview_serves_modules_worklets_and_audio(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(server, 'ROOT', Path(directory)):
             for relative in ('party-client.mjs', 'motion.mjs', 'session.mjs', 'tracks.mjs',
-                             'track-files.mjs', 'track-settings.mjs', 'track-transfer.mjs', 'ui-icons.mjs',
+                             'track-files.mjs', 'track-settings.mjs', 'track-transfer.mjs', 'ui-icons.mjs', 'controller-playlist.mjs',
                              'audio/audio-engine.mjs',
                              'audio/scratch-worklet.mjs', 'audio/buffer-deck.mjs',
                              'audio/playback-display.mjs', 'vendor/p5.party-0.16.0.js',

@@ -1,21 +1,19 @@
-import { PartyClient } from './party-client.mjs?v=20261129-sync1';
-import { createMotionSensor } from './motion.mjs?v=20261129-sync1';
-import {DJMixer} from './audio/dj-mixer.mjs?v=20261129-sync1';
-import {scratchVelocity} from './audio/scratch-core.mjs?v=20261129-sync1';
-import {rotationDelta,rotatedGain} from './audio/knob-rotation.mjs?v=20261129-sync1';
-import {formatTrackProgress} from './audio/playback-display.mjs?v=20261129-sync1';
-import {DJAudio} from './audio/audio-engine.mjs?v=20261129-sync1';
-import {defaultTracks,validateTracks} from './tracks.mjs?v=20261129-sync1';
-import {TrackFiles} from './track-files.mjs?v=20261129-sync1';
-import {TrackTransfer} from './track-transfer.mjs?v=20261129-sync1';
-import {TrackSettings} from './track-settings.mjs?v=20261129-sync1';
-import {icon} from './ui-icons.mjs?v=20261129-sync1';
+import { PartyClient } from './party-client.mjs?v=20261129-central1';
+import { createMotionSensor } from './motion.mjs?v=20261129-central1';
+import {DJMixer} from './audio/dj-mixer.mjs?v=20261129-central1';
+import {scratchVelocity} from './audio/scratch-core.mjs?v=20261129-central1';
+import {rotationDelta,rotatedGain} from './audio/knob-rotation.mjs?v=20261129-central1';
+import {formatTrackProgress} from './audio/playback-display.mjs?v=20261129-central1';
+import {DJAudio} from './audio/audio-engine.mjs?v=20261129-central1';
+import {ControllerPlaylist} from './controller-playlist.mjs?v=20261129-central1';
+import {TrackFiles} from './track-files.mjs?v=20261129-central1';
+import {TrackTransfer} from './track-transfer.mjs?v=20261129-central1';
+import {TrackSettings} from './track-settings.mjs?v=20261129-central1';
+import {icon} from './ui-icons.mjs?v=20261129-central1';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
-const APP_VERSION = '20261129-sync1';
+const APP_VERSION = '20261129-central1';
 const DEVICE_KEY = 'dance-together-v3-device';
-const PLAYLIST_KEY='dance-track-list-v1';
-let initialPlaylist;try{initialPlaylist=validateTracks(JSON.parse(localStorage.getItem(PLAYLIST_KEY))??defaultTracks());}catch{initialPlaylist=defaultTracks();}
 function isMobileDevice(nav,coarse){
   const ua=nav.userAgent||'';
   return /Android|iPhone|iPad|iPod/i.test(ua)
@@ -23,6 +21,8 @@ function isMobileDevice(nav,coarse){
     || (nav.maxTouchPoints>0 && coarse);
 }
 const IS_MOBILE=isMobileDevice(navigator,matchMedia('(pointer: coarse)').matches);
+const controllerPlaylist=new ControllerPlaylist({storage:localStorage,mobile:IS_MOBILE});
+const initialPlaylist=controllerPlaylist.initialTracks;
 let device = localStorage.getItem(DEVICE_KEY);
 if (!device) {
   device = Array.from(crypto.getRandomValues(new Uint8Array(18)), b => b.toString(16).padStart(2,'0')).join('');
@@ -33,7 +33,7 @@ let lastShake=-Infinity, shakeArmed=true, previousGravity=null, motionEnabled=fa
 let wheelDrag=null, sliderDrag=null, angles={L:0,R:0}, lastServerAngles={L:null,R:null};
 let celebration='', messageTimer, connectionTimer, visibleScreen='';
 const sides=['L','R'],eqDrags=new Map();
-const fileStore=new TrackFiles(),prefetched=new Set();let transfer=null;
+const fileStore=new TrackFiles(),prefetched=new Map(),fileProgress=new Map();let transfer=null;
 const audioElements=sides.map(side=>$('#audio-'+side));
 const engine=new DJAudio(audioElements,{async readTrack(track,signal){
  if(track.src){const response=await fetch(track.src,{signal});if(!response.ok)throw new Error('음원을 불러오지 못했어요.');return response.arrayBuffer();}
@@ -42,11 +42,36 @@ const engine=new DJAudio(audioElements,{async readTrack(track,signal){
  if(signal.aborted)throw new Error('오디오 연결이 종료됐어요.');return bytes;
 }});
 const mixer=new DJMixer(audioElements,{engine,canPlay:canControl,onEnded(i){if(canControl())queue({['playing'+sides[i]]:false},true);}});
+function trackProgress(id,value,direction){
+ fileProgress.set(id,{value,direction});trackSettings?.progress(id,value,direction);renderTransferStatus();
+}
+function renderTransferStatus(){
+ const status=$('#audio-status');
+ if(!IS_MOBILE||state?.role!=='dj'||state?.phase!=='playing'){status.classList.add('hidden');return;}
+ const pending=(state.playlist||[]).filter(t=>!t.src).map(t=>({track:t,progress:fileProgress.get(t.id)}));
+ const failed=pending.find(p=>p.progress?.value===null),receiving=pending.find(p=>p.progress&&p.progress.value!==null&&p.progress.value<1&&p.progress.direction!=='send');
+ const current=receiving||failed;
+ status.classList.toggle('hidden',!current);
+ if(current)status.textContent=receiving?`컴퓨터에서 음원 받는 중 · ${current.track.title} ${Math.round(current.progress.value*100)}%`:'음원을 받으려면 컴퓨터의 이 페이지를 열어주세요.';
+}
 function prefetchTracks(){
  if(!transfer||closed)return;
- for(const track of state?.playlist||[])if(!track.src&&!prefetched.has(track.id)){
-  prefetched.add(track.id);transfer.get(track).catch(error=>{if(!closed&&state?.playlist.some(t=>t.id===track.id)){trackSettings.progress(track.id,null);if(state?.role==='dj')notify(error.message);}});
+ for(const track of state?.playlist||[])if(!track.src){
+  const previous=prefetched.get(track.id);if(previous&&(previous.busy||Date.now()<previous.retryAt))continue;
+  const task={busy:true,retryAt:Infinity};prefetched.set(track.id,task);
+  transfer.get(track).then(()=>trackProgress(track.id,1)).catch(error=>{
+   task.retryAt=Date.now()+5000;
+   if(!closed&&state?.playlist.some(t=>t.id===track.id)){trackProgress(track.id,null);if(state?.role==='dj')notify(error.message);}
+  }).finally(()=>{task.busy=false;});
  }
+}
+async function restoreControllerTracks(){
+ if(IS_MOBILE||closed||!online||!joined||!state)return;
+ try{
+  const restored=await controllerPlaylist.restore(state,(tracks,baseVersion)=>client.request('playlist',{tracks,baseVersion}));
+  if(restored&&!closed)accept(restored);
+ }catch(error){if(!closed)notify(error.message);}
+ finally{trackSettings?.refresh();}
 }
 function clearDJGestures(){wheelDrag=null;sliderDrag=null;eqDrags.clear();$$('.dragging').forEach(el=>el.classList.remove('dragging'));}
 
@@ -78,11 +103,11 @@ function accept(next) {
   renderMission(next,changed);
   mixer.updateSession(next,IS_MOBILE&&online&&!document.hidden);
   mixer.setPlaylist(next.playlist);
-  for(const track of removed){transfer?.drop(track.id);prefetched.delete(track.id);fileStore.remove(track.id).catch(()=>{});}
-  trackSettings.sync(next.playlist,next.playlistVersion);try{localStorage.setItem(PLAYLIST_KEY,JSON.stringify(next.playlist));}catch{}
+  for(const track of removed){transfer?.drop(track.id);prefetched.delete(track.id);fileProgress.delete(track.id);if(!controllerPlaylist.pending?.some(t=>t.id===track.id))fileStore.remove(track.id).catch(()=>{});}
+  trackSettings?.sync(next.playlist,next.playlistVersion);controllerPlaylist.observe(next.playlist);
   prefetchTracks();
   if(newRound){celebration='';clearConfetti();}
-  render(changed);
+  render(changed);renderTransferStatus();restoreControllerTracks();
 }
 function screen(id) {
   if(visibleScreen!==id){$$('.screen').forEach(el=>el.classList.toggle('hidden',el.id!==id));visibleScreen=id;}
@@ -168,7 +193,7 @@ const client=new PartyClient({device,mobile:IS_MOBILE,visible:!document.hidden,p
   onStatus(status){
     if(closed)return;
     online=status==='online';
-    trackSettings.refresh();
+    trackSettings?.refresh();
     mixer.updateSession(state,IS_MOBILE&&online&&!document.hidden);if(!online)clearDJGestures();
     $('#connection').textContent=online?'연결됨':status==='connecting'?'연결하는 중…':status==='error'?'연결을 확인해주세요.':'다시 연결하는 중…';
     showReconnect(!online&&status!=='connecting');
@@ -182,15 +207,15 @@ const client=new PartyClient({device,mobile:IS_MOBILE,visible:!document.hidden,p
     $('#reconnect').classList.remove('hidden');
   }
 });
-const trackSettings=new TrackSettings({dialog:$('#settings'),store:fileStore,canEdit:()=>online&&!closed,
+const trackSettings=IS_MOBILE?null:new TrackSettings({dialog:$('#settings'),store:fileStore,canEdit:()=>controllerPlaylist.canEdit(online,closed),
  onSave:(tracks,baseVersion)=>act('playlist',{tracks,baseVersion}),onError:notify});
-trackSettings.sync(initialPlaylist);
+trackSettings?.sync(initialPlaylist);
 async function connect(){
   closed=false;showReconnect(false);
   clearTimeout(connectionTimer);connectionTimer=setTimeout(()=>{
     if(!joined&&!closed){$('#waiting-note').textContent='연결이 조금 늦어지고 있어요.';$('#waiting-description').textContent='인터넷 연결을 확인한 뒤 다시 연결해주세요.';$('#reconnect').classList.remove('hidden');}
   },15000);
-  try{await client.connect();if(!closed){joined=true;if(!transfer)transfer=new TrackTransfer({party:client.party,store:fileStore,stream:()=>client.stream,onProgress:(id,value,direction)=>trackSettings.progress(id,value,direction)});prefetchTracks();}}
+  try{await client.connect();if(!closed){joined=true;if(!transfer)transfer=new TrackTransfer({party:client.party,store:fileStore,stream:()=>client.stream,onProgress:trackProgress});prefetchTracks();restoreControllerTracks();}}
   catch(error){if(closed)return;joined=false;$('#waiting-note').textContent='연결을 확인해주세요.';$('#waiting-description').textContent=error.message;if(!IS_MOBILE)$('#mobile-phase').textContent=error.message;showReconnect(true);notify(error.message);}
   finally{clearTimeout(connectionTimer);}
 }
@@ -391,15 +416,16 @@ $('#enable-motion').addEventListener('click',async()=>{
 $('#demo-shake').addEventListener('click',shake);
 $$('.restart').forEach(el=>el.addEventListener('click',()=>act('restart').catch(error=>notify(error.message))));
 $('#help-button').addEventListener('click',()=>$('#help').showModal());
-$('#help-button').innerHTML=icon('help');$('#settings-button').innerHTML=icon('gear');
-$('#settings-button').addEventListener('click',()=>trackSettings.open());
+$('#help-button').innerHTML=icon('help');
+if(IS_MOBILE){$('#settings-button').remove();$('#settings').remove();}
+else{$('#settings-button').innerHTML=icon('gear');$('#settings-button').addEventListener('click',()=>trackSettings.open());}
 $$('.close-dialog').forEach(el=>el.addEventListener('click',()=>el.closest('dialog').close()));
 $('#open-network').addEventListener('click',()=>{$('#help').close();$('#network').showModal();});
 async function leaveSession(){
   if(closed)return;
   closed=true;joined=false;online=false;state=null;pending={};inFlight={};
   mixer.dispose();clearDJGestures();
-  transfer?.destroy();
+  transfer?.destroy();fileProgress.clear();$('#audio-status').classList.add('hidden');
   clearTimeout(sendTimer);clearTimeout(messageTimer);clearTimeout(connectionTimer);clearInterval(countdownTimer);
   cancelAnimationFrame(wheelFrame);clearConfetti();celebration='';
   sensor.stop();motionEnabled=false;previousGravity=null;shakeArmed=true;lastShake=-Infinity;

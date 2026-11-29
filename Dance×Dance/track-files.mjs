@@ -1,4 +1,4 @@
-import {MAX_FILE_BYTES} from './tracks.mjs?v=20261129-sync1';
+import {MAX_FILE_BYTES} from './tracks.mjs?v=20261129-central1';
 export async function fileId(bytes){
  const digest=await crypto.subtle.digest('SHA-256',bytes);
  return 'file-'+Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
@@ -19,15 +19,15 @@ export class TrackFiles {
   const blob=await new Promise((resolve,reject)=>{
    const request=db.transaction('files').objectStore('files').get(id);
    request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
-  });
+  }).catch(()=>null);
   if(!blob)return null;const bytes=await blob.arrayBuffer();this.memory.set(id,bytes);return bytes;
  }
  async put(id,bytes){
-  this.memory.set(id,bytes);const db=await this.db();if(!db)return;
-  await new Promise((resolve,reject)=>{
+  this.memory.set(id,bytes);const db=await this.db();if(!db)return false;
+  return new Promise((resolve,reject)=>{
    const tx=db.transaction('files','readwrite');tx.objectStore('files').put(new Blob([bytes],{type:'audio/mpeg'}),id);
-   tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
-  });
+   tx.oncomplete=()=>resolve(true);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
+  }).catch(()=>false); // A storage quota failure must not stop verified audio playback.
  }
  async remove(id){
   this.memory.delete(id);const db=await this.db();if(!db)return;

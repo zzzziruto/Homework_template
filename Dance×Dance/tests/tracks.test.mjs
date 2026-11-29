@@ -31,21 +31,26 @@ test('deleting a selected song stops only that deck and keeps the other song and
  assert.equal(f.state.controls.trackL,'let-me-love-you');assert.equal(f.state.controls.playingL,false);assert.equal(f.state.controls.tempoL,.5);
  assert.equal(f.state.controls.trackR,'lush-life');assert.equal(f.state.controls.playingR,true);assert.equal(f.state.controls.tempoR,.8);
 });
-test('pad selection resets one deck and empty lists cannot start sound or partially accept controls',()=>{
+test('pad selection preserves a subsequent Play tap in the same batch and empty lists cannot start sound',()=>{
  const f=fixture();f.send(1,'controls',{patch:{playingL:true,playingR:true,tempoL:1}});
  f.send(1,'controls',{patch:{padL:0,playingL:true}});
- assert.equal(f.state.controls.trackL,'let-me-love-you');assert.equal(f.state.controls.playingL,false);assert.equal(f.state.controls.tempoL,.5);assert.equal(f.state.controls.playingR,true);
+ assert.equal(f.state.controls.trackL,'let-me-love-you');assert.equal(f.state.controls.playingL,true);assert.equal(f.state.controls.tempoL,.5);assert.equal(f.state.controls.playingR,true);
  f.send(1,'controls',{patch:{padL:3,volumeL:0}});assert.ok(f.state.acks[f.peers[1].stream].error);assert.equal(f.state.controls.volumeL,.8);
  f.send(2,'playlist',{tracks:[],baseVersion:0});assert.equal(f.state.controls.padL,-1);assert.equal(f.state.controls.trackL,null);assert.equal(f.state.controls.playingR,false);
  f.send(1,'controls',{patch:{volumeL:0,playingL:true}});assert.ok(f.state.acks[f.peers[1].stream].error);assert.equal(f.state.controls.volumeL,.8);
 });
 test('concurrent stale settings and pad requests cannot overwrite a newer playlist',()=>{
  const f=fixture();f.send(2,'playlist',{tracks:[BUILTIN_TRACKS[1]],baseVersion:0});
- f.send(1,'playlist',{tracks:defaultTracks(),baseVersion:0});assert.equal(f.state.playlist.length,1);assert.ok(f.state.acks[f.peers[1].stream].error);
+ f.send(2,'playlist',{tracks:defaultTracks(),baseVersion:0});assert.equal(f.state.playlist.length,1);assert.ok(f.state.acks[f.peers[2].stream].error);
  f.send(1,'controls',{patch:{padL:0},playlistVersion:0});assert.ok(f.state.acks[f.peers[1].stream].error);
 });
 test('a third mobile that was not admitted cannot replace the shared track settings',()=>{
  const f=fixture();f.peers.push({...f.peers[0],id:'d'.repeat(36),stream:'d'.repeat(36),joinedAt:1000});
  f.send(3,'playlist',{tracks:[],baseVersion:0});
- assert.equal(f.state.members.length,2);assert.equal(f.state.playlist.length,3);assert.match(f.state.acks[f.peers[3].stream].error,/참가 중/);
+ assert.equal(f.state.members.length,2);assert.equal(f.state.playlist.length,3);assert.match(f.state.acks[f.peers[3].stream].error,/컴퓨터/);
+});
+test('both dancer and DJ are forbidden from changing the computer-managed playlist',()=>{
+ const f=fixture();
+ for(const i of [0,1]){f.send(i,'playlist',{tracks:[],baseVersion:0});assert.match(f.state.acks[f.peers[i].stream].error,/컴퓨터/);assert.equal(f.state.playlist.length,3);}
+ f.send(1,'controls',{patch:{padL:0}});assert.equal(f.state.controls.trackL,'let-me-love-you');
 });

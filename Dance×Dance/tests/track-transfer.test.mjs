@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {fileId,mp3Tags,TrackFiles} from '../track-files.mjs';import {TrackTransfer} from '../track-transfer.mjs';
+import {fileId,mp3Tags,TrackFiles} from '../track-files.mjs';import {TrackTransfer,TRANSFER_IDLE_MS} from '../track-transfer.mjs';
 function network(){
  const peers=[];return {node(stream){
   const callbacks=new Map(),files=new Map();
@@ -40,4 +40,20 @@ test('MP3 tags read title, artist and original BPM without inventing missing tem
  const bytes=new Uint8Array([73,68,51,3,0,0,0,0,0,frames.length,...frames]);
  assert.deepEqual(mp3Tags(bytes.buffer),{TIT2:'Title',TPE1:'Artist',TBPM:'128'});
  assert.deepEqual(mp3Tags(new Uint8Array([255,251,0,0]).buffer),{});
+});
+test('a mobile can use received audio even when persistent browser storage is unavailable',async()=>{
+ const store=new TrackFiles(),{track,bytes}=await sample();store.db=async()=>({transaction(){throw new Error('Storage quota exceeded');}});
+ assert.equal(await store.put(track.id,bytes),false);assert.deepEqual(await store.get(track.id),bytes);
+});
+test('a stalled partial transfer automatically requests the file again and discards old chunks',async t=>{
+ const n=network(),owner=n.node('computer'),dj=n.node('mobile'),{track,bytes}=await sample();owner.files.set(track.id,bytes);
+ t.mock.timers.enable({apis:['setTimeout','setInterval','Date'],now:1000});let drop=true;
+ const emit=owner.party.emit;owner.party.emit=(event,m)=>{if(drop&&m.type==='chunk'&&m.index>0)return;emit(event,m);};
+ const downloading=dj.transfer.get(track);
+ try{
+  await new Promise(resolve=>setImmediate(resolve));assert.ok(dj.transfer.requests.get(track.id).received>0);
+  const old=dj.transfer.requests.get(track.id).id;drop=false;t.mock.timers.tick(TRANSFER_IDLE_MS+3001);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.notEqual(dj.transfer.requests.get(track.id)?.id,old);assert.deepEqual(await downloading,bytes);
+ }finally{owner.transfer.destroy();dj.transfer.destroy();}
 });

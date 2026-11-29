@@ -1,6 +1,6 @@
 // Pure session rules. Only the p5.party host publishes the returned state.
-import {defaultTracks,reconcileTracks,validateTracks} from './tracks.mjs?v=20261129-sync1';
-export const PROTOCOL=7;
+import {defaultTracks,reconcileTracks,validateTracks} from './tracks.mjs?v=20261129-central1';
+export const PROTOCOL=8;
 export const COLORS=['#ff00ff','#ceff60','#00e5e9','#ff98da','#ff7845'];
 const copy=value=>JSON.parse(JSON.stringify(value));
 const validId=value=>typeof value==='string'&&/^[a-f0-9-]{16,64}$/.test(value);
@@ -48,7 +48,8 @@ function command(s,member,peer,c,now){
   }
   for(const side of ['L','R'])if(Object.hasOwn(clean,'pad'+side)){
    const index=clean['pad'+side],track=s.playlist[index];if(!track)throw new Error('빈 패드에는 곡을 추가해주세요.');
-   if(track.id!==s.controls['track'+side])Object.assign(clean,{['track'+side]:track.id,['playing'+side]:false,['tempo'+side]:.5,['angle'+side]:0});
+   // A subsequent Play tap may share the same network batch as pad selection.
+   if(track.id!==s.controls['track'+side])Object.assign(clean,{['track'+side]:track.id,['playing'+side]:clean['playing'+side]??false,['tempo'+side]:.5,['angle'+side]:0});
   }
   Object.assign(s.controls,clean);return;
  }
@@ -84,14 +85,14 @@ export function stepSession(previous,profiles,now,random=Math.random){
   const dancer=random()<.5?0:1;s.members.forEach((m,i)=>m.role=i===dancer?'dancer':'dj');s.phase='role';s.deadline+=2000;
  }
  if(s.phase==='role'&&now>=s.deadline){s.phase='playing';s.startedAt=s.deadline;s.deadline=null;}
- // Track settings are available to observers too, without admitting a computer.
+ // Computers manage tracks without taking a mobile player slot.
  for(const p of all){
   const c=p.command;
   if(!p.active||s.excluded.includes(p.stream)||now-p.observedAt>=15000||c?.name!=='playlist'
    ||!Number.isSafeInteger(c.seq)||c.seq<1||c.seq<=(s.acks[p.stream]?.seq||0))continue;
   let error=null;try{
    if(c.epoch!==s.epoch)throw new Error('연결 정보가 바뀌었어요. 다시 시도해주세요.');
-   if(p.kind!=='observer'&&!s.members.some(m=>m.id===p.id&&m.stream===p.stream))throw new Error('참가 중인 기기에서 설정을 변경해주세요.');
+   if(p.kind!=='observer')throw new Error('트랙 설정은 컴퓨터에서만 변경할 수 있어요.');
    if(c.body?.baseVersion!==undefined&&c.body.baseVersion!==s.playlistVersion)throw new Error('다른 기기에서 목록을 변경했어요. 다시 시도해주세요.');
    const playlist=validateTracks(c.body?.tracks);s.controls=reconcileTracks(s.controls,playlist);s.playlist=playlist;s.playlistVersion++;
   }catch(e){error=e.message;}
