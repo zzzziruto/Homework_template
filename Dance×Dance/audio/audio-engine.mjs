@@ -1,8 +1,12 @@
-import {BufferDeck} from './buffer-deck.mjs?v=20261129-deck2';
-import {createThreeBandEQ,eqGain,EQ_BANDS} from './eq.mjs?v=20261129-deck2';
-import {TEST_TRACK} from './deck-settings.mjs?v=20261129-deck2';
+import {BufferDeck} from './buffer-deck.mjs?v=20261129-tracks1';
+import {createThreeBandEQ,eqGain,EQ_BANDS} from './eq.mjs?v=20261129-tracks1';
+import {TEST_TRACK} from './deck-settings.mjs?v=20261129-tracks1';
 export class DJAudio {
- constructor(elements){this.elements=elements;this.ready=false;this.loading=null;this.context=null;this.node=null;this.gains=[];this.equalizers=[];this.eqValues=[{hi:0,mid:0,low:0},{hi:0,mid:0,low:0}];this.scratching=[false,false];this.token=0;this.pending=new Map();this.positions=[0,0];this.sessions=[null,null];this.intent=[false,false];this.volumes=[.7,.5];this.tempos=[1,1];this.operations=[0,0];this.disposed=false;this.abort=new AbortController();}
+ constructor(elements,{readTrack=async(track,signal)=>{const response=await fetch(track.src,{signal});if(!response.ok)throw new Error('음원을 불러오지 못했어요. 다시 시도해주세요.');return response.arrayBuffer();},makeDeck=options=>new BufferDeck(options),decodeTrack}={}){this.elements=elements;this.ready=false;this.loading=null;this.context=null;this.node=null;this.gains=[];this.equalizers=[];this.eqValues=[{hi:0,mid:0,low:0},{hi:0,mid:0,low:0}];this.scratching=[false,false];this.token=0;this.pending=new Map();this.positions=[0,0];this.sessions=[null,null];this.intent=[false,false];this.volumes=[.7,.5];this.tempos=[1,1];this.operations=[0,0];this.disposed=false;this.abort=new AbortController();
+  // Keep original event targets while the shared array receives buffer decks.
+  this.originalElements=[...elements];this.tracks=[TEST_TRACK,TEST_TRACK];this.loadedTracks=[null,null];this.deckLoads=[null,null];this.buffers=new Map();this.bufferLoads=new Map();this.decodeQueue=Promise.resolve();
+  Object.assign(this,{readTrack,makeDeck,decodeTrack});
+ }
  checkOpen(){if(this.disposed)throw new Error('오디오 연결이 종료됐어요. 다시 접속해주세요.');}
  unlock(){
   this.checkOpen();
@@ -29,8 +33,8 @@ export class DJAudio {
    if(!this.context.audioWorklet)throw new Error('스크래치 기능을 위해 최신 Safari 또는 Chrome에서 열어주세요.');
    if(!this.node){
     await Promise.all([
-     this.context.audioWorklet.addModule(new URL('./scratch-worklet.mjs?v=20261129-deck2',import.meta.url)),
-     this.context.audioWorklet.addModule(new URL('../vendor/soundtouch-processor-2.1.1.js?v=20261129-deck2',import.meta.url))
+     this.context.audioWorklet.addModule(new URL('./scratch-worklet.mjs?v=20261129-tracks1',import.meta.url)),
+     this.context.audioWorklet.addModule(new URL('../vendor/soundtouch-processor-2.1.1.js?v=20261129-tracks1',import.meta.url))
     ]);
     this.checkOpen();
     this.node=new AudioWorkletNode(this.context,'dj-scratch',{numberOfInputs:0,numberOfOutputs:2,outputChannelCount:[2,2]});
@@ -45,29 +49,63 @@ export class DJAudio {
      if(m.type==='loaded')this.onLoaded?.();
     };
    }
-   const response=await fetch(TEST_TRACK.src,{signal:this.abort.signal});if(!response.ok)throw new Error('음원을 불러오지 못했어요. 다시 시도해주세요.');
-   const Decoder=window.OfflineAudioContext||window.webkitOfflineAudioContext;
-   const bytes=await response.arrayBuffer();
-   // Both decks share one decoded buffer. Rate automation stays in Web Audio,
-   // avoiding HTMLMediaElement's stop/rebuffer cycle when Safari changes tempo.
-   const decoder=new Decoder(2,1,44100);const buffer=await decoder.decodeAudioData(bytes);
-   this.checkOpen();
-   // Scratching is deliberately silent: this low-memory proxy only tracks time.
-   const channels=[new Float32Array(Math.ceil(buffer.duration*1000))];
+   // Each deck supplies its own duration; scratch audio is intentionally silent.
+   const channels=[new Float32Array(1)];
    await new Promise((resolve,reject)=>{
-    this.rejectLoad=reject;this.loadTimer=setTimeout(()=>reject(new Error('스크래치 준비가 늦어지고 있어요. 다시 시도해주세요.')),20000);
+    this.rejectLoad=reject;this.loadTimer=setTimeout(()=>reject(new Error('오디오 준비가 늦어지고 있어요. 다시 시도해주세요.')),20000);
     this.onLoaded=()=>{clearTimeout(this.loadTimer);this.rejectLoad=null;resolve();};
     this.node.port.postMessage({type:'load',channels,rate:1000},channels.map(c=>c.buffer));
    });
-   this.checkOpen();this.duration=buffer.duration;
-   this.elements.forEach((audio,i)=>{
-    this.elements[i]=new BufferDeck({context:this.context,buffer,destination:this.equalizers[i].input,onEnded:()=>audio.dispatchEvent(new Event('ended'))});
-   });
+   this.checkOpen();
    this.ready=true;this.volumes.forEach((v,i)=>this.volume(i,v));this.tempos.forEach((v,i)=>this.tempo(i,v));
   })().catch(error=>{this.elements.forEach(a=>a.pause());this.gains.forEach(g=>g.gain.value=0);throw error;}).finally(()=>{this.loading=null;});
   return this.loading;
  }
- async play(i){this.checkOpen();if(!this.ready)throw new Error('먼저 소리를 켜주세요.');const operation=++this.operations[i];this.intent[i]=true;await this.context.resume();if(operation!==this.operations[i]||!this.intent[i]||this.scratching[i])return;await this.elements[i].play();if(!this.intent[i]||this.disposed)this.elements[i].pause();}
+ selectTrack(i,track){
+  if(this.tracks[i]?.id===track?.id)return;
+  this.pause(i);this.cancelScratch(i);this.elements[i].dispose?.();
+  this.tracks[i]=track;this.loadedTracks[i]=null;
+  this.elements[i]={currentTime:0,duration:track?.duration||0,paused:true,ended:false,playbackRate:1,preservesPitch:true,pause(){}};
+  for(const id of this.buffers.keys())if(!this.tracks.some(t=>t?.id===id))this.buffers.delete(id);
+ }
+ async bufferFor(track){
+  if(this.buffers.has(track.id))return this.buffers.get(track.id);
+  if(this.bufferLoads.has(track.id))return this.bufferLoads.get(track.id);
+  const loading=(async()=>{
+   const bytes=await this.readTrack(track,this.abort.signal);this.checkOpen();
+   const decode=this.decodeQueue.then(async()=>{
+    this.checkOpen();if(!this.tracks.some(t=>t?.id===track.id))return null;
+    if(this.decodeTrack)return this.decodeTrack(bytes.slice(0));
+    const Decoder=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+    return new Decoder(2,1,44100).decodeAudioData(bytes.slice(0));
+   });
+   this.decodeQueue=decode.catch(()=>{});const buffer=await decode;this.checkOpen();
+   if(buffer&&this.tracks.some(t=>t?.id===track.id))this.buffers.set(track.id,buffer);
+   return buffer;
+  })().finally(()=>this.bufferLoads.delete(track.id));
+  this.bufferLoads.set(track.id,loading);return loading;
+ }
+ async loadDeck(i){
+  this.checkOpen();const track=this.tracks[i];if(!track)throw new Error('먼저 트랙을 추가해주세요.');
+  if(this.loadedTracks[i]===track.id)return true;
+  if(this.deckLoads[i]?.id===track.id)return this.deckLoads[i].promise;
+  const task={id:track.id};
+  task.promise=(async()=>{
+   const buffer=await this.bufferFor(track);
+   if(!buffer||this.disposed||this.tracks[i]?.id!==track.id)return false;
+   this.elements[i].dispose?.();
+   this.elements[i]=this.makeDeck({context:this.context,buffer,destination:this.equalizers[i].input,onEnded:()=>this.originalElements[i].dispatchEvent(new Event('ended'))});
+   this.loadedTracks[i]=track.id;this.node.port.postMessage({type:'timeline',deck:i,duration:buffer.duration});this.tempo(i,this.tempos[i]);return true;
+  })().finally(()=>{if(this.deckLoads[i]===task)this.deckLoads[i]=null;});
+  this.deckLoads[i]=task;return task.promise;
+ }
+ async play(i){
+  this.checkOpen();if(!this.ready)throw new Error('먼저 소리를 켜주세요.');
+  const operation=++this.operations[i];this.intent[i]=true;await this.context.resume();
+  if(operation!==this.operations[i]||!this.intent[i]||this.scratching[i])return;
+  if(!await this.loadDeck(i)||operation!==this.operations[i]||!this.intent[i]||this.scratching[i])return;
+  await this.elements[i].play();if(!this.intent[i]||this.disposed)this.elements[i].pause();
+ }
  pause(i){this.operations[i]++;this.intent[i]=false;this.elements[i].pause();}
  volume(i,value){this.volumes[i]=value;if(this.ready){const gain=this.gains[i].gain;if(value===0){gain.cancelScheduledValues?.(this.context.currentTime);if(gain.setValueAtTime)gain.setValueAtTime(0,this.context.currentTime);else gain.value=0;}else gain.setTargetAtTime(value*.65,this.context.currentTime,.012);}}
  tempo(i,value){
@@ -90,7 +128,7 @@ export class DJAudio {
   });
  }
  scratchStart(i){
-  if(!this.ready||this.scratching[i])return;
+  if(!this.ready||!this.loadedTracks[i]||this.scratching[i])return;
   const position=this.elements[i].currentTime; // Capture before pausing mobile media.
   const session={id:++this.token,start:position,position,moved:false};
   this.sessions[i]=session;this.positions[i]=position;this.scratching[i]=true;
@@ -114,7 +152,7 @@ export class DJAudio {
   // A tap/hold without a drag is only a pause: don't issue any media seek at all.
   if(session.moved||Math.abs(this.elements[i].currentTime-session.start)>.05){
    const safe=session.moved&&Number.isFinite(position)?position:session.start;
-   this.elements[i].currentTime=Math.max(0,Math.min(safe,this.duration-.01));
+   this.elements[i].currentTime=Math.max(0,Math.min(safe,(this.elements[i].duration||this.duration)-.01));
   }
   this.sessions[i]=null;
   if(resume&&this.intent[i])await this.play(i);
@@ -130,6 +168,6 @@ export class DJAudio {
   if(this.disposed)return;this.stopAll();this.disposed=true;this.ready=false;this.abort.abort();
   clearTimeout(this.loadTimer);this.rejectLoad?.(new Error('오디오 연결이 종료됐어요.'));this.rejectLoad=null;
   this.node?.disconnect();this.scratchOutput?.disconnect();this.context?.close().catch(()=>{});
-  this.elements.forEach(a=>{a.dispose?.();a.removeAttribute?.('src');a.load?.();});
+  this.elements.forEach(a=>a.dispose?.());this.buffers.clear();this.originalElements.forEach(a=>{a.removeAttribute?.('src');a.load?.();});
  }
 }

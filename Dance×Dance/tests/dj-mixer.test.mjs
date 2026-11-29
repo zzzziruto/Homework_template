@@ -7,7 +7,7 @@ import {initialControls} from '../session.mjs';
 const session=(patch={})=>({epoch:'pair',round:1,phase:'playing',role:'dj',...patch});
 function fixture(){
  const elements=[0,1].map(()=>Object.assign(new EventTarget(),{currentTime:0,playbackRate:1,paused:true,plays:0,async play(){this.plays++;this.paused=false;},pause(){this.paused=true;}}));
- const engine=new DJAudio(elements);engine.ready=true;engine.duration=295;
+ const engine=new DJAudio(elements);engine.ready=true;engine.loadedTracks=['bad-romance','bad-romance'];engine.loadDeck=async()=>true;engine.duration=295;
  engine.context={currentTime:1,async resume(){},async close(){}};
  engine.gains=[0,1].map(()=>({gain:{value:0,setTargetAtTime(v){this.value=v;}}}));
  engine.node={port:{postMessage(){}},disconnect(){}};
@@ -79,7 +79,7 @@ test('a delayed media play cannot restart after stop, or pause a newer successfu
  for(const restart of [false,true]){
   const f=fixture();let finish;
   f.elements[0].play=()=>new Promise(resolve=>{finish=()=>{f.elements[0].paused=false;resolve();};});
-  const old=f.engine.play(0);await Promise.resolve();f.engine.pause(0);
+  const old=f.engine.play(0);await Promise.resolve();await Promise.resolve();f.engine.pause(0);
   if(restart){f.elements[0].play=async()=>{f.elements[0].paused=false;};await f.engine.play(0);}
   finish();await old;assert.equal(f.elements[0].paused,!restart);
  }

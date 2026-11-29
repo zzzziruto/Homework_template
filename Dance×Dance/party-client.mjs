@@ -1,4 +1,4 @@
-import {PROTOCOL,createSession,stepSession,viewSession} from './session.mjs?v=20261129-deck2';
+import {PROTOCOL,createSession,stepSession,viewSession} from './session.mjs?v=20261129-tracks1';
 const unique=()=>crypto.randomUUID();
 const clone=value=>JSON.parse(JSON.stringify(value));
 export const HOST_LEASE_MS=5000;
@@ -17,8 +17,9 @@ export function roomForLocation(location){
  return 'pair-'+(hash>>>0).toString(16);
 }
 export class PartyClient{
- constructor({party=globalThis.p5party,device,mobile,visible=true,room=roomForLocation(location),onState=()=>{},onStatus=()=>{},onFull=()=>{}}){
+ constructor({party=globalThis.p5party,device,mobile,visible=true,room=roomForLocation(location),playlist, onState=()=>{},onStatus=()=>{},onFull=()=>{}}){
   Object.assign(this,{party,device,mobile,visible,room,onState,onStatus,onFull});
+  this.initialPlaylist=playlist;
   this.started=false;this.ready=false;this.active=true;this.me=null;this.shared=null;this.hostState=null;this.wasHost=false;this.peers=new Map();
   this.destroyed=false;this.leaving=false;this.isAuthority=false;
   this.seq=0;this.queue=[];this.current=null;this.stream=unique();this.offset=0;this.clockSynced=false;this.lastSnapshotAt=0;this.lastRevision=-1;this.lastEpoch=null;this.status=null;
@@ -88,7 +89,7 @@ export class PartyClient{
    let takeover=false;
    if(!this.wasHost||!this.hostState){
     const backup=guests.map(g=>g?.snapshot).filter(s=>s?.protocol===PROTOCOL).sort((a,b)=>b.revision-a.revision)[0];
-    this.hostState=clone(this.shared.snapshot||backup||createSession(unique(),now));
+    this.hostState=clone(this.shared.snapshot||backup||createSession(unique(),now,this.initialPlaylist));
     if(this.clockSynced&&this.offset){const shift=-this.offset;for(const key of ['deadline','startedAt','finishedAt','hostTime','lastShake'])if(Number.isFinite(this.hostState[key]))this.hostState[key]+=shift;this.hostState.members.forEach(m=>m.lastSeen+=shift);this.hostState.revision++;}
     this.offset=0;this.clockSynced=true;takeover=true;}
    if(this.hostState.authority!==this.stream){this.hostState.authority=this.stream;this.hostState.revision++;takeover=true;}

@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {DJAudio} from '../audio/audio-engine.mjs';
 function fixture(){
  const elements=[0,1].map(()=>({paused:true,playbackRate:1,preservesPitch:false,currentTime:0,async play(){this.paused=false;},pause(){this.paused=true;}}));
- const engine=new DJAudio(elements);engine.ready=true;engine.context={async resume(){},currentTime:1};engine.duration=294.5;
+ const engine=new DJAudio(elements);engine.ready=true;engine.loadedTracks=['bad-romance','bad-romance'];engine.loadDeck=async()=>true;engine.context={async resume(){},currentTime:1};engine.duration=294.5;
  engine.gains=[0,1].map(()=>({gain:{value:0,setTargetAtTime(value){this.value=value;}}}));
  return {elements,engine};
 }

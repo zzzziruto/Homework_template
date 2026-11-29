@@ -1,13 +1,21 @@
-import { PartyClient } from './party-client.mjs?v=20261129-deck2';
-import { createMotionSensor } from './motion.mjs?v=20261129-deck2';
-import {DJMixer} from './audio/dj-mixer.mjs?v=20261129-deck2';
-import {scratchVelocity} from './audio/scratch-core.mjs?v=20261129-deck2';
-import {rotationDelta,rotatedGain} from './audio/knob-rotation.mjs?v=20261129-deck2';
-import {formatTrackProgress} from './audio/playback-display.mjs?v=20261129-deck2';
+import { PartyClient } from './party-client.mjs?v=20261129-tracks1';
+import { createMotionSensor } from './motion.mjs?v=20261129-tracks1';
+import {DJMixer} from './audio/dj-mixer.mjs?v=20261129-tracks1';
+import {scratchVelocity} from './audio/scratch-core.mjs?v=20261129-tracks1';
+import {rotationDelta,rotatedGain} from './audio/knob-rotation.mjs?v=20261129-tracks1';
+import {formatTrackProgress} from './audio/playback-display.mjs?v=20261129-tracks1';
+import {DJAudio} from './audio/audio-engine.mjs?v=20261129-tracks1';
+import {defaultTracks,validateTracks} from './tracks.mjs?v=20261129-tracks1';
+import {TrackFiles} from './track-files.mjs?v=20261129-tracks1';
+import {TrackTransfer} from './track-transfer.mjs?v=20261129-tracks1';
+import {TrackSettings} from './track-settings.mjs?v=20261129-tracks1';
+import {icon} from './ui-icons.mjs?v=20261129-tracks1';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
-const APP_VERSION = '20261129-deck2';
+const APP_VERSION = '20261129-tracks1';
 const DEVICE_KEY = 'dance-together-v3-device';
+const PLAYLIST_KEY='dance-track-list-v1';
+let initialPlaylist;try{initialPlaylist=validateTracks(JSON.parse(localStorage.getItem(PLAYLIST_KEY))??defaultTracks());}catch{initialPlaylist=defaultTracks();}
 function isMobileDevice(nav,coarse){
   const ua=nav.userAgent||'';
   return /Android|iPhone|iPad|iPod/i.test(ua)
@@ -25,7 +33,21 @@ let lastShake=-Infinity, shakeArmed=true, previousGravity=null, motionEnabled=fa
 let wheelDrag=null, sliderDrag=null, angles={L:0,R:0}, lastServerAngles={L:null,R:null};
 let celebration='', messageTimer, connectionTimer, visibleScreen='';
 const sides=['L','R'],eqDrags=new Map();
-const mixer=new DJMixer(sides.map(side=>$('#audio-'+side)),{canPlay:canControl,onEnded(i){if(canControl())queue({['playing'+sides[i]]:false},true);}});
+const fileStore=new TrackFiles(),prefetched=new Set();let transfer=null;
+const audioElements=sides.map(side=>$('#audio-'+side));
+const engine=new DJAudio(audioElements,{async readTrack(track,signal){
+ if(track.src){const response=await fetch(track.src,{signal});if(!response.ok)throw new Error('음원을 불러오지 못했어요.');return response.arrayBuffer();}
+ const bytes=await fileStore.get(track.id)||await transfer?.get(track);
+ if(!bytes)throw new Error('음원을 추가한 기기의 페이지를 열어주세요.');
+ if(signal.aborted)throw new Error('오디오 연결이 종료됐어요.');return bytes;
+}});
+const mixer=new DJMixer(audioElements,{engine,canPlay:canControl,onEnded(i){if(canControl())queue({['playing'+sides[i]]:false},true);}});
+function prefetchTracks(){
+ if(!transfer||closed)return;
+ for(const track of state?.playlist||[])if(!track.src&&!prefetched.has(track.id)){
+  prefetched.add(track.id);transfer.get(track).catch(error=>{if(!closed&&state?.playlist.some(t=>t.id===track.id)){trackSettings.progress(track.id,null);if(state?.role==='dj')notify(error.message);}});
+ }
+}
 function clearDJGestures(){wheelDrag=null;sliderDrag=null;eqDrags.clear();$$('.dragging').forEach(el=>el.classList.remove('dragging'));}
 
 function notify(message) {
@@ -39,10 +61,15 @@ function accept(next) {
   if(state && next.epoch===state.epoch && next.revision<state.revision)return;
   const changed=state && state.remaining!==next.remaining;
   const newRound=state && state.round!==next.round;
+  const removed=(state?.playlist||[]).filter(track=>!track.src&&!next.playlist.some(t=>t.id===track.id));
   if(state&&(state.phase!==next.phase||state.role!==next.role||state.epoch!==next.epoch||newRound))clearDJGestures();
   mixer.updateSession(next,IS_MOBILE&&online&&!document.hidden);
+  mixer.setPlaylist(next.playlist);
   clockOffset=next.serverTime*1000-Date.now();
   state=next;
+  for(const track of removed){transfer?.drop(track.id);prefetched.delete(track.id);fileStore.remove(track.id).catch(()=>{});}
+  trackSettings.sync(next.playlist,next.playlistVersion);try{localStorage.setItem(PLAYLIST_KEY,JSON.stringify(next.playlist));}catch{}
+  prefetchTracks();
   if(newRound){celebration='';clearConfetti();}
   render(changed);
 }
@@ -91,6 +118,7 @@ const countdownTimer=setInterval(countdown,80);
 function renderControls(){
   if(!state)return;
   const c={...state.controls,...inFlight,...pending};
+  for(const side of sides)c['track'+side]=state.playlist[c['pad'+side]]?.id??null;
   mixer.apply(c);
   $$('[data-slider]').forEach(el=>{
     if(sliderDrag?.el===el)return;
@@ -100,12 +128,15 @@ function renderControls(){
   });
   $$('[data-pad]').forEach(el=>{
     const [side,n]=el.dataset.pad;
+    const track=state.playlist[+n];el.disabled=!track||!canControl();el.classList.toggle('empty',!track);el.title=track?.title||'빈 패드';
+    el.setAttribute('aria-label',`${side==='L'?'왼쪽':'오른쪽'} 패드 ${+n+1} · ${track?.title||'빈 패드'}`);
     el.classList.toggle('selected',c['pad'+side]===+n);
     el.classList.toggle('pressed',c['pressed'+side]===+n);
     el.setAttribute('aria-pressed',c['pad'+side]===+n);
   });
   $$('[data-play]').forEach(el=>{
     const playing=c['playing'+el.dataset.play];el.setAttribute('aria-pressed',playing);
+    el.disabled=!mixer.settings[sides.indexOf(el.dataset.play)].track||state.phase!=='playing';
     el.setAttribute('aria-label',`${el.dataset.play==='L'?'왼쪽':'오른쪽'} 데크 ${playing?'일시 정지':'재생'}`);
   });
   $$('[data-eq]').forEach(el=>{
@@ -115,7 +146,9 @@ function renderControls(){
   });
   sides.forEach((side,i)=>{
     const bpm=mixer.settings[i].formattedBpm,el=$('#bpm-'+side);
-    const [whole,fraction]=bpm.split('.');el.innerHTML=`<strong>${whole}<small>.${fraction}</small></strong>`;el.setAttribute('aria-label',`${side==='L'?'왼쪽':'오른쪽'} 데크 ${bpm} BPM`);
+    const [whole,fraction]=bpm.split('.');el.innerHTML=`<strong>${whole}${fraction?`<small>.${fraction}</small>`:''}</strong>`;el.setAttribute('aria-label',`${side==='L'?'왼쪽':'오른쪽'} 데크 ${bpm} BPM`);
+    const label=$('.track-label-'+(side==='L'?'left':'right')),track=mixer.settings[i].track;
+    label.querySelector('span').textContent=track?.artist||'';label.querySelector('strong').textContent=track?.title||'곡을 추가해주세요.';
     const tempo=$(`[data-slider="tempo${side}"]`);
     tempo.setAttribute('aria-valuetext',`${bpm} BPM · ${mixer.settings[i].tempo.toFixed(2)}배`);
   });
@@ -125,11 +158,12 @@ function renderControls(){
     lastServerAngles[side]=value;
   }
 }
-const client=new PartyClient({device,mobile:IS_MOBILE,visible:!document.hidden,
+const client=new PartyClient({device,mobile:IS_MOBILE,visible:!document.hidden,playlist:initialPlaylist,
   onState(next){if(!closed)accept(next);},
   onStatus(status){
     if(closed)return;
     online=status==='online';
+    trackSettings.refresh();
     mixer.updateSession(state,IS_MOBILE&&online&&!document.hidden);if(!online)clearDJGestures();
     $('#connection').textContent=online?'연결됨':status==='connecting'?'연결하는 중…':status==='error'?'연결을 확인해주세요.':'다시 연결하는 중…';
     showReconnect(!online&&status!=='connecting');
@@ -138,16 +172,20 @@ const client=new PartyClient({device,mobile:IS_MOBILE,visible:!document.hidden,
   onFull(){
     mixer.halt();clearDJGestures();
     joined=false;closed=true;screen('waiting');$('#waiting-note').textContent='두 사람이 이미 접속 중이에요.';
+    transfer?.destroy();
     $('#waiting-title').textContent='LET’S DANCE!';$('#waiting-description').textContent='기존 기기에서 나간 뒤 다시 연결해주세요.';
     $('#reconnect').classList.remove('hidden');
   }
 });
+const trackSettings=new TrackSettings({dialog:$('#settings'),store:fileStore,canEdit:()=>online&&!closed,
+ onSave:(tracks,baseVersion)=>act('playlist',{tracks,baseVersion}),onError:notify});
+trackSettings.sync(initialPlaylist);
 async function connect(){
   closed=false;showReconnect(false);
   clearTimeout(connectionTimer);connectionTimer=setTimeout(()=>{
     if(!joined&&!closed){$('#waiting-note').textContent='연결이 조금 늦어지고 있어요.';$('#waiting-description').textContent='인터넷 연결을 확인한 뒤 다시 연결해주세요.';$('#reconnect').classList.remove('hidden');}
   },15000);
-  try{await client.connect();if(!closed)joined=true;}
+  try{await client.connect();if(!closed){joined=true;if(!transfer)transfer=new TrackTransfer({party:client.party,store:fileStore,stream:()=>client.stream,onProgress:(id,value,direction)=>trackSettings.progress(id,value,direction)});prefetchTracks();}}
   catch(error){if(closed)return;joined=false;$('#waiting-note').textContent='연결을 확인해주세요.';$('#waiting-description').textContent=error.message;if(!IS_MOBILE)$('#mobile-phase').textContent=error.message;showReconnect(true);notify(error.message);}
   finally{clearTimeout(connectionTimer);}
 }
@@ -168,8 +206,8 @@ function queue(patch,immediate=false){
 async function flush(){
   if(closed||sending||!Object.keys(pending).length)return;
   sending=true;const patch=pending;pending={};inFlight=patch;
-  try{accept(await client.request('controls',{patch}));}
-  catch(error){online=false;notify(error.message);}
+  try{accept(await client.request('controls',{patch,playlistVersion:state?.playlistVersion}));}
+  catch(error){notify(error.message);}
   finally{sending=false;inFlight={};renderControls();if(Object.keys(pending).length)flush();}
 }
 
@@ -180,7 +218,7 @@ $$('[data-wheel]').forEach(el=>{
   el.addEventListener('pointerdown',event=>{
     if(!canControl()||wheelDrag)return;
     const i=sides.indexOf(side);
-    if(!mixer.ready){mixer.prepare().catch(error=>notify(error.message));notify('음원을 준비하고 있어요. 준비 후 원판을 다시 움직여주세요.');return;}
+    if(!mixer.deckReady(i)){mixer.prepareDeck(i).catch(error=>notify(error.message));notify('음원을 준비하고 있어요. 준비 후 원판을 다시 움직여주세요.');return;}
     const gesture=mixer.startScratch(i);if(!gesture)return;
     event.preventDefault();el.focus({preventScroll:true});el.setPointerCapture(event.pointerId);
     wheelDrag={side,pointer:event.pointerId,angle:polar(event,el),time:performance.now(),gesture};el.classList.add('dragging');
@@ -235,7 +273,13 @@ $$('[data-slider]').forEach(el=>{
 });
 $$('[data-pad]').forEach(el=>{
   const [side,index]=el.dataset.pad;
-  const down=()=>queue({['pad'+side]:+index,['pressed'+side]:+index},true);
+  const down=()=>{
+    if(!canControl())return;const track=state.playlist[+index];if(!track)return;
+    const current=(pending['pad'+side]??inFlight['pad'+side]??state.controls['pad'+side]);
+    const patch={['pad'+side]:+index,['pressed'+side]:+index};
+    if(state.playlist[current]?.id!==track.id){Object.assign(patch,{['playing'+side]:false,['tempo'+side]:.5,['angle'+side]:0});angles[side]=0;}
+    queue(patch,true);
+  };
   const up=()=>queue({['pressed'+side]:null},true);
   el.addEventListener('pointerdown',event=>{if(!canControl())return;event.preventDefault();el.setPointerCapture(event.pointerId);down();});
   for(const name of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(name,up);
@@ -290,7 +334,7 @@ function animateWheels(now){
     if(state?.phase==='playing'&&mixer.ready&&mixer.desired[i]&&!audio.paused&&!audio.ended&&wheelDrag?.side!==side)angles[side]+=dt*120*audio.playbackRate;
     const el=$(`[data-wheel="${side}"]`);el.firstElementChild.style.transform=`rotate(${angles[side]}deg)`;
     el.setAttribute('aria-valuenow',Math.round((angles[side]%360+360)%360));
-    const duration=Number.isFinite(audio.duration)&&audio.duration>0?audio.duration:mixer.engine.duration||mixer.settings[i].track.duration;
+    const duration=Number.isFinite(audio.duration)&&audio.duration>0?audio.duration:mixer.settings[i].track?.duration||0;
     const progress=formatTrackProgress(mixer.engine.sessions[i]?.position??audio.currentTime,duration),time=$('#time-'+side);
     if(time.textContent!==progress)time.textContent=progress;
   }
@@ -342,12 +386,15 @@ $('#enable-motion').addEventListener('click',async()=>{
 $('#demo-shake').addEventListener('click',shake);
 $$('.restart').forEach(el=>el.addEventListener('click',()=>act('restart').catch(error=>notify(error.message))));
 $('#help-button').addEventListener('click',()=>$('#help').showModal());
+$('#help-button').innerHTML=icon('help');$('#settings-button').innerHTML=icon('gear');
+$('#settings-button').addEventListener('click',()=>trackSettings.open());
 $$('.close-dialog').forEach(el=>el.addEventListener('click',()=>el.closest('dialog').close()));
 $('#open-network').addEventListener('click',()=>{$('#help').close();$('#network').showModal();});
 async function leaveSession(){
   if(closed)return;
   closed=true;joined=false;online=false;state=null;pending={};inFlight={};
   mixer.dispose();clearDJGestures();
+  transfer?.destroy();
   clearTimeout(sendTimer);clearTimeout(messageTimer);clearTimeout(connectionTimer);clearInterval(countdownTimer);
   cancelAnimationFrame(wheelFrame);clearConfetti();celebration='';
   sensor.stop();motionEnabled=false;previousGravity=null;shakeArmed=true;lastShake=-Infinity;
@@ -390,7 +437,17 @@ function confetti(){
 function info(){
   const link=new URL('.',location.href);link.search='';link.searchParams.set('v',APP_VERSION);link.hash='';
   for(const id of ['#addresses','#mobile-links']){
-    const a=document.createElement('a');a.href=link.href;a.textContent=link.href;$(id).replaceChildren(a);
+    const wrap=document.createElement('div');wrap.className='share-link';
+    const a=document.createElement('a');a.href=link.href;a.textContent=link.href;
+    const copy=document.createElement('button');copy.type='button';copy.className='copy-link';copy.setAttribute('aria-label','링크 복사');copy.innerHTML=icon('copy');
+    copy.onclick=async()=>{
+     try{
+      if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(link.href);
+      else{const text=document.createElement('textarea');text.value=link.href;text.className='clipboard-fallback';document.body.append(text);text.select();const copied=document.execCommand('copy');text.remove();copy.focus();if(!copied)throw new Error();}
+      notify('링크를 복사했어요.');
+     }catch{notify('링크를 길게 누르거나 선택해 복사해주세요.');}
+    };
+    wrap.append(a,copy);$(id).replaceChildren(wrap);
   }
 }
 if(!IS_MOBILE){screen('monitor');$('#leave').classList.add('hidden');}
