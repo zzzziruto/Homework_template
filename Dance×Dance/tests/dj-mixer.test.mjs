@@ -77,9 +77,9 @@ test('stopping while AudioContext.resume is pending prevents a late media play',
 });
 test('a delayed media play cannot restart after stop, or pause a newer successful play',async()=>{
  for(const restart of [false,true]){
-  const f=fixture();let finish;
-  f.elements[0].play=()=>new Promise(resolve=>{finish=()=>{f.elements[0].paused=false;resolve();};});
-  const old=f.engine.play(0);await Promise.resolve();await Promise.resolve();f.engine.pause(0);
+  const f=fixture();let finish,entered;const atPlay=new Promise(resolve=>{entered=resolve;});
+  f.elements[0].play=()=>new Promise(resolve=>{finish=()=>{f.elements[0].paused=false;resolve();};entered();});
+  const old=f.engine.play(0);await atPlay;f.engine.pause(0);
   if(restart){f.elements[0].play=async()=>{f.elements[0].paused=false;};await f.engine.play(0);}
   finish();await old;assert.equal(f.elements[0].paused,!restart);
  }

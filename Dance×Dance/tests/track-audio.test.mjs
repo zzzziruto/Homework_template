@@ -33,3 +33,13 @@ test('removing the final song releases its decoded buffer and stops the deck',as
  assert.equal(old.disposed,true);assert.equal(f.engine.buffers.size,0);assert.equal(f.elements[0].duration,0);assert.equal(f.elements[0].paused,true);
  await assert.rejects(f.engine.play(0),/트랙/);
 });
+test('an interruption during MP3 preparation is resumed before the audible source starts',async()=>{
+ let f,resumes=0;f=fixture({decodeTrack:async()=>{f.engine.context.state='interrupted';return {duration:200};}});
+ f.engine.context.state='running';f.engine.context.resume=async()=>{resumes++;f.engine.context.state='running';};
+ await f.engine.play(0);assert.equal(resumes,2);assert.equal(f.elements[0].paused,false);
+});
+test('an interruption that persists after loading cannot masquerade as successful playback',async()=>{
+ let f,resumes=0;f=fixture({decodeTrack:async()=>{f.engine.context.state='interrupted';return {duration:200};}});
+ f.engine.context.state='running';f.engine.context.resume=async()=>{if(++resumes===1)f.engine.context.state='running';};
+ await assert.rejects(f.engine.play(0),/일시 중단/);assert.equal(f.elements[0].paused,true);
+});

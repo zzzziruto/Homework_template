@@ -1,18 +1,18 @@
-import { PartyClient } from './party-client.mjs?v=20261129-central1';
-import { createMotionSensor } from './motion.mjs?v=20261129-central1';
-import {DJMixer} from './audio/dj-mixer.mjs?v=20261129-central1';
-import {scratchVelocity} from './audio/scratch-core.mjs?v=20261129-central1';
-import {rotationDelta,rotatedGain} from './audio/knob-rotation.mjs?v=20261129-central1';
-import {formatTrackProgress} from './audio/playback-display.mjs?v=20261129-central1';
-import {DJAudio} from './audio/audio-engine.mjs?v=20261129-central1';
-import {ControllerPlaylist} from './controller-playlist.mjs?v=20261129-central1';
-import {TrackFiles} from './track-files.mjs?v=20261129-central1';
-import {TrackTransfer} from './track-transfer.mjs?v=20261129-central1';
-import {TrackSettings} from './track-settings.mjs?v=20261129-central1';
-import {icon} from './ui-icons.mjs?v=20261129-central1';
+import { PartyClient } from './party-client.mjs?v=20261129-sound1';
+import { createMotionSensor } from './motion.mjs?v=20261129-sound1';
+import {DJMixer} from './audio/dj-mixer.mjs?v=20261129-sound1';
+import {scratchVelocity} from './audio/scratch-core.mjs?v=20261129-sound1';
+import {rotationDelta,rotatedGain} from './audio/knob-rotation.mjs?v=20261129-sound1';
+import {formatTrackProgress} from './audio/playback-display.mjs?v=20261129-sound1';
+import {DJAudio} from './audio/audio-engine.mjs?v=20261129-sound1';
+import {ControllerPlaylist} from './controller-playlist.mjs?v=20261129-sound1';
+import {TrackFiles} from './track-files.mjs?v=20261129-sound1';
+import {TrackTransfer} from './track-transfer.mjs?v=20261129-sound1';
+import {TrackSettings} from './track-settings.mjs?v=20261129-sound1';
+import {icon} from './ui-icons.mjs?v=20261129-sound1';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
-const APP_VERSION = '20261129-central1';
+const APP_VERSION = '20261129-sound1';
 const DEVICE_KEY = 'dance-together-v3-device';
 function isMobileDevice(nav,coarse){
   const ua=nav.userAgent||'';
@@ -33,7 +33,7 @@ let lastShake=-Infinity, shakeArmed=true, previousGravity=null, motionEnabled=fa
 let wheelDrag=null, sliderDrag=null, angles={L:0,R:0}, lastServerAngles={L:null,R:null};
 let celebration='', messageTimer, connectionTimer, visibleScreen='';
 const sides=['L','R'],eqDrags=new Map();
-const fileStore=new TrackFiles(),prefetched=new Map(),fileProgress=new Map();let transfer=null;
+const fileStore=new TrackFiles(),prefetched=new Map(),fileProgress=new Map(),playbackMessages=[null,null];let transfer=null;
 const audioElements=sides.map(side=>$('#audio-'+side));
 const engine=new DJAudio(audioElements,{async readTrack(track,signal){
  if(track.src){const response=await fetch(track.src,{signal});if(!response.ok)throw new Error('음원을 불러오지 못했어요.');return response.arrayBuffer();}
@@ -50,9 +50,10 @@ function renderTransferStatus(){
  if(!IS_MOBILE||state?.role!=='dj'||state?.phase!=='playing'){status.classList.add('hidden');return;}
  const pending=(state.playlist||[]).filter(t=>!t.src).map(t=>({track:t,progress:fileProgress.get(t.id)}));
  const failed=pending.find(p=>p.progress?.value===null),receiving=pending.find(p=>p.progress&&p.progress.value!==null&&p.progress.value<1&&p.progress.direction!=='send');
- const current=receiving||failed;
- status.classList.toggle('hidden',!current);
- if(current)status.textContent=receiving?`컴퓨터에서 음원 받는 중 · ${current.track.title} ${Math.round(current.progress.value*100)}%`:'음원을 받으려면 컴퓨터의 이 페이지를 열어주세요.';
+ const current=receiving||failed,message=playbackMessages.find(Boolean);
+ status.classList.toggle('hidden',!current&&!message);
+ if(message&&!receiving)status.textContent=message;
+ else if(current)status.textContent=receiving?`컴퓨터에서 음원 받는 중 · ${current.track.title} ${Math.round(current.progress.value*100)}%`:'음원을 받으려면 컴퓨터의 이 페이지를 열어주세요.';
 }
 function prefetchTracks(){
  if(!transfer||closed)return;
@@ -73,7 +74,7 @@ async function restoreControllerTracks(){
  }catch(error){if(!closed)notify(error.message);}
  finally{trackSettings?.refresh();}
 }
-function clearDJGestures(){wheelDrag=null;sliderDrag=null;eqDrags.clear();$$('.dragging').forEach(el=>el.classList.remove('dragging'));}
+function clearDJGestures(){playbackMessages.fill(null);wheelDrag=null;sliderDrag=null;eqDrags.clear();$$('.dragging').forEach(el=>el.classList.remove('dragging'));}
 
 function notify(message) {
   if(closed)return;
@@ -320,7 +321,8 @@ $$('[data-play]').forEach(el=>el.addEventListener('click',()=>{
   if(!canControl())return;const side=el.dataset.play,key='playing'+side;
   const i=sides.indexOf(side),playing=!(pending[key]??inFlight[key]??state.controls[key]);
   queue({[key]:playing,['angle'+side]:angles[side]},true);
-  if(playing)mixer.play(i).catch(error=>{if(canControl()){mixer.pause(i);queue({[key]:false},true);notify(error.message);}});
+  playbackMessages[i]=playing?'음원을 준비하는 중…':null;renderTransferStatus();
+  if(playing)mixer.play(i).then(()=>{playbackMessages[i]=null;renderTransferStatus();}).catch(error=>{if(canControl()){mixer.pause(i);queue({[key]:false},true);playbackMessages[i]=error.message;renderTransferStatus();notify(error.message);}});
   else mixer.pause(i);
 }));
 $$('[data-cue]').forEach(el=>el.addEventListener('click',()=>{

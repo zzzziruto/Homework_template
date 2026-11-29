@@ -1,4 +1,4 @@
-import {ScratchEngine} from './scratch-core.mjs?v=20261129-central1';
+import {ScratchEngine} from './scratch-core.mjs?v=20261129-sound1';
 class ScratchProcessor extends AudioWorkletProcessor {
  constructor(){super();this.engine=new ScratchEngine(sampleRate);this.frames=0;this.sessions=[null,null];
   this.port.onmessage=({data:m})=>{
