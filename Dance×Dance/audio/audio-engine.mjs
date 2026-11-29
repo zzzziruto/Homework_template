@@ -1,6 +1,6 @@
-import {BufferDeck} from './buffer-deck.mjs?v=20261129-tracks1';
-import {createThreeBandEQ,eqGain,EQ_BANDS} from './eq.mjs?v=20261129-tracks1';
-import {TEST_TRACK} from './deck-settings.mjs?v=20261129-tracks1';
+import {BufferDeck} from './buffer-deck.mjs?v=20261129-sync1';
+import {createThreeBandEQ,eqGain,EQ_BANDS} from './eq.mjs?v=20261129-sync1';
+import {TEST_TRACK} from './deck-settings.mjs?v=20261129-sync1';
 export class DJAudio {
  constructor(elements,{readTrack=async(track,signal)=>{const response=await fetch(track.src,{signal});if(!response.ok)throw new Error('음원을 불러오지 못했어요. 다시 시도해주세요.');return response.arrayBuffer();},makeDeck=options=>new BufferDeck(options),decodeTrack}={}){this.elements=elements;this.ready=false;this.loading=null;this.context=null;this.node=null;this.gains=[];this.equalizers=[];this.eqValues=[{hi:0,mid:0,low:0},{hi:0,mid:0,low:0}];this.scratching=[false,false];this.token=0;this.pending=new Map();this.positions=[0,0];this.sessions=[null,null];this.intent=[false,false];this.volumes=[.7,.5];this.tempos=[1,1];this.operations=[0,0];this.disposed=false;this.abort=new AbortController();
   // Keep original event targets while the shared array receives buffer decks.
@@ -33,8 +33,8 @@ export class DJAudio {
    if(!this.context.audioWorklet)throw new Error('스크래치 기능을 위해 최신 Safari 또는 Chrome에서 열어주세요.');
    if(!this.node){
     await Promise.all([
-     this.context.audioWorklet.addModule(new URL('./scratch-worklet.mjs?v=20261129-tracks1',import.meta.url)),
-     this.context.audioWorklet.addModule(new URL('../vendor/soundtouch-processor-2.1.1.js?v=20261129-tracks1',import.meta.url))
+     this.context.audioWorklet.addModule(new URL('./scratch-worklet.mjs?v=20261129-sync1',import.meta.url)),
+     this.context.audioWorklet.addModule(new URL('../vendor/soundtouch-processor-2.1.1.js?v=20261129-sync1',import.meta.url))
     ]);
     this.checkOpen();
     this.node=new AudioWorkletNode(this.context,'dj-scratch',{numberOfInputs:0,numberOfOutputs:2,outputChannelCount:[2,2]});

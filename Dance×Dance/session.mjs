@@ -1,5 +1,5 @@
 // Pure session rules. Only the p5.party host publishes the returned state.
-import {defaultTracks,reconcileTracks,validateTracks} from './tracks.mjs?v=20261129-tracks1';
+import {defaultTracks,reconcileTracks,validateTracks} from './tracks.mjs?v=20261129-sync1';
 export const PROTOCOL=7;
 export const COLORS=['#ff00ff','#ceff60','#00e5e9','#ff98da','#ff7845'];
 const copy=value=>JSON.parse(JSON.stringify(value));

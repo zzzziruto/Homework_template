@@ -1,6 +1,6 @@
-import {MAX_TRACKS,validateTracks} from './tracks.mjs?v=20261129-tracks1';
-import {inspectMP3} from './track-files.mjs?v=20261129-tracks1';
-import {icon} from './ui-icons.mjs?v=20261129-tracks1';
+import {MAX_TRACKS,validateTracks} from './tracks.mjs?v=20261129-sync1';
+import {inspectMP3} from './track-files.mjs?v=20261129-sync1';
+import {icon} from './ui-icons.mjs?v=20261129-sync1';
 export class TrackSettings {
  constructor({dialog,store,canEdit,onSave,onError}){
   Object.assign(this,{dialog,store,canEdit,onSave,onError});this.tracks=[];this.remote=[];this.version=0;this.busy=false;this.drag=null;

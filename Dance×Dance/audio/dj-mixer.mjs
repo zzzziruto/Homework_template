@@ -1,6 +1,6 @@
-import {DJAudio} from './audio-engine.mjs?v=20261129-tracks1';
-import {DeckSettings} from './deck-settings.mjs?v=20261129-tracks1';
-import {tempoFromPosition} from './scratch-core.mjs?v=20261129-tracks1';
+import {DJAudio} from './audio-engine.mjs?v=20261129-sync1';
+import {DeckSettings} from './deck-settings.mjs?v=20261129-sync1';
+import {tempoFromPosition} from './scratch-core.mjs?v=20261129-sync1';
 
 // Only the local DJ's gestures may start sound. Network state never starts media.
 export class DJMixer {

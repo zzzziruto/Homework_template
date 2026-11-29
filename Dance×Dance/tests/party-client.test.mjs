@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CONNECT_TIMEOUT_MS,HOST_LEASE_MS,PartyClient,selectAuthority} from '../party-client.mjs';
+import {CONNECT_TIMEOUT_MS,HOST_LEASE_MS,PartyClient,selectAuthority,STATE_EVENT,STATE_REQUEST_EVENT} from '../party-client.mjs';
 import {PROTOCOL} from '../session.mjs';
 
 function transport(){
@@ -107,4 +107,43 @@ test('connecting never writes to a multi-writer shared game record',async()=>{
  const client=new PartyClient({party,device,mobile:true,room:'test'});
  try{await client.connect();assert.equal(calls,0);assert.equal(party.me.snapshot.members.length,1);}
  finally{client.destroy();}
+});
+test('DJ counter follows dancer shakes when shared snapshot updates stall but the connection is alive',async t=>{
+ let now=10000,dropState=false,repairRequests=0;t.mock.method(Date,'now',()=>now);const nodes=[],views=[null,null];
+ function node(){
+  const n=transport();nodes.push(n);
+  n.loadGuestShareds=()=>nodes.filter(other=>other!==n).map(other=>({profile:other.me?.profile,snapshot:n.freezeSnapshots?n.frozenSnapshot:other.me?.snapshot}));
+  n.emit=(event,data)=>{if(event===STATE_EVENT&&dropState)return;if(event===STATE_REQUEST_EVENT)repairRequests++;for(const other of nodes)other.callbacks.get(event)?.(structuredClone(data));};return n;
+ }
+ const clients=[new PartyClient({party:node(),device:'a'.repeat(36),mobile:true,room:'counter',onState:v=>{views[0]=v;}}),new PartyClient({party:node(),device:'b'.repeat(36),mobile:true,room:'counter',onState:v=>{views[1]=v;}})];
+ function advance(ms){for(let end=now+ms;now<end;now+=50){clients.forEach(c=>c.pulse());clients.forEach(c=>c.tick());}}
+ try{
+  for(const c of clients){await c.connect();clearInterval(c.timer);clearInterval(c.heartbeat);clearInterval(c.clockTimer);}
+  advance(6000);const host=clients.find(c=>c.isAuthority),dj=clients.find(c=>c!==host);
+  // Preserve heartbeat delivery while freezing only the record snapshot seen by DJ.
+  dj.party.freezeSnapshots=true;dj.party.frozenSnapshot=structuredClone(host.me.snapshot);
+  host.hostState.members.forEach(m=>{m.role=m.id===host.device?'dancer':'dj';});host.hostState.revision++;advance(100);
+  const shake=host.request('shake',{event:'physical-shake'});advance(400);await shake;
+  assert.equal(views[clients.indexOf(host)].remaining,99);
+  assert.equal(views[clients.indexOf(dj)].remaining,99,'DJ must receive the same authoritative count');
+  assert.equal(dj.status,true);
+  const stale=structuredClone(host.hostState);
+  dropState=true;const second=host.request('shake',{event:'dropped-delivery'});advance(350);await second;
+  assert.equal(views[clients.indexOf(dj)].remaining,99);dropState=false;
+  const before=repairRequests;dj.lastSnapshotAt=now-2000;dj.tick();dj.tick();
+  assert.ok(repairRequests>before);assert.equal(views[clients.indexOf(dj)].remaining,98,'fresh-state request repairs a missed update');
+  dj.onSessionState({authority:host.stream,snapshot:stale});dj.tick();assert.equal(views[clients.indexOf(dj)].remaining,98,'late state cannot increase the counter');
+  for(let n=3;n<=100;n++){const pending=host.request('shake',{event:'shake-'+n});advance(350);await pending;}
+  assert.ok(views.every(v=>v.remaining===0&&v.phase==='complete'));
+  host.setVisibility(false);advance(200);assert.equal(dj.isAuthority,true);assert.equal(dj.hostState.remaining,0,'host replacement keeps the newest progress');
+ }finally{clients.forEach(c=>c.destroy());}
+});
+test('a failed UI callback cannot interrupt transport acknowledgements or disconnect the client',async()=>{
+ const party=transport(),errors=[];
+ const client=new PartyClient({party,device,mobile:false,room:'ui-error',onState(){throw new Error('Controller render failed');},onError:error=>errors.push(error.message)});
+ try{
+  await client.connect();assert.equal(client.ready,true);
+  const update=client.request('playlist',{tracks:[],baseVersion:0});client.tick();
+  const view=await update;assert.equal(view.playlist.length,0);assert.equal(client.current,null);assert.ok(errors.length>=2);
+ }finally{client.destroy();}
 });

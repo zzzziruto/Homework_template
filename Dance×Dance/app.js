@@ -1,18 +1,18 @@
-import { PartyClient } from './party-client.mjs?v=20261129-tracks1';
-import { createMotionSensor } from './motion.mjs?v=20261129-tracks1';
-import {DJMixer} from './audio/dj-mixer.mjs?v=20261129-tracks1';
-import {scratchVelocity} from './audio/scratch-core.mjs?v=20261129-tracks1';
-import {rotationDelta,rotatedGain} from './audio/knob-rotation.mjs?v=20261129-tracks1';
-import {formatTrackProgress} from './audio/playback-display.mjs?v=20261129-tracks1';
-import {DJAudio} from './audio/audio-engine.mjs?v=20261129-tracks1';
-import {defaultTracks,validateTracks} from './tracks.mjs?v=20261129-tracks1';
-import {TrackFiles} from './track-files.mjs?v=20261129-tracks1';
-import {TrackTransfer} from './track-transfer.mjs?v=20261129-tracks1';
-import {TrackSettings} from './track-settings.mjs?v=20261129-tracks1';
-import {icon} from './ui-icons.mjs?v=20261129-tracks1';
+import { PartyClient } from './party-client.mjs?v=20261129-sync1';
+import { createMotionSensor } from './motion.mjs?v=20261129-sync1';
+import {DJMixer} from './audio/dj-mixer.mjs?v=20261129-sync1';
+import {scratchVelocity} from './audio/scratch-core.mjs?v=20261129-sync1';
+import {rotationDelta,rotatedGain} from './audio/knob-rotation.mjs?v=20261129-sync1';
+import {formatTrackProgress} from './audio/playback-display.mjs?v=20261129-sync1';
+import {DJAudio} from './audio/audio-engine.mjs?v=20261129-sync1';
+import {defaultTracks,validateTracks} from './tracks.mjs?v=20261129-sync1';
+import {TrackFiles} from './track-files.mjs?v=20261129-sync1';
+import {TrackTransfer} from './track-transfer.mjs?v=20261129-sync1';
+import {TrackSettings} from './track-settings.mjs?v=20261129-sync1';
+import {icon} from './ui-icons.mjs?v=20261129-sync1';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
-const APP_VERSION = '20261129-tracks1';
+const APP_VERSION = '20261129-sync1';
 const DEVICE_KEY = 'dance-together-v3-device';
 const PLAYLIST_KEY='dance-track-list-v1';
 let initialPlaylist;try{initialPlaylist=validateTracks(JSON.parse(localStorage.getItem(PLAYLIST_KEY))??defaultTracks());}catch{initialPlaylist=defaultTracks();}
@@ -56,6 +56,15 @@ function notify(message) {
   clearTimeout(messageTimer);messageTimer=setTimeout(()=>$('#toast').classList.add('hidden'),4000);
 }
 function showReconnect(show){$$('.reconnect').forEach(el=>el.classList.toggle('hidden',!show));}
+function renderMission(next,changed=false){
+  const complete=next.phase==='complete';
+  document.documentElement.style.setProperty('--beat',next.color);
+  for(const id of ['#dancer-number','#dj-number']){
+    const number=$(id);number.textContent=complete?'COMPLETE!':next.remaining;
+    number.classList.toggle('complete',complete);number.setAttribute('aria-label',complete?'목표 달성':`남은 흔들기 ${next.remaining}회`);
+  }
+  if(changed){$('#dancer-number').classList.remove('bump');void $('#dancer-number').offsetWidth;$('#dancer-number').classList.add('bump');}
+}
 function accept(next) {
   if(closed)return;
   if(state && next.epoch===state.epoch && next.revision<state.revision)return;
@@ -63,10 +72,12 @@ function accept(next) {
   const newRound=state && state.round!==next.round;
   const removed=(state?.playlist||[]).filter(track=>!track.src&&!next.playlist.some(t=>t.id===track.id));
   if(state&&(state.phase!==next.phase||state.role!==next.role||state.epoch!==next.epoch||newRound))clearDJGestures();
-  mixer.updateSession(next,IS_MOBILE&&online&&!document.hidden);
-  mixer.setPlaylist(next.playlist);
   clockOffset=next.serverTime*1000-Date.now();
   state=next;
+  // Mission progress must render even if an unrelated track/audio UI fails.
+  renderMission(next,changed);
+  mixer.updateSession(next,IS_MOBILE&&online&&!document.hidden);
+  mixer.setPlaylist(next.playlist);
   for(const track of removed){transfer?.drop(track.id);prefetched.delete(track.id);fileStore.remove(track.id).catch(()=>{});}
   trackSettings.sync(next.playlist,next.playlistVersion);try{localStorage.setItem(PLAYLIST_KEY,JSON.stringify(next.playlist));}catch{}
   prefetchTracks();
@@ -99,17 +110,11 @@ function render(changed=false) {
   }else{
     screen(state.role==='dancer'?'dancer':'dj');
     const complete=phase==='complete';
-    document.documentElement.style.setProperty('--beat',state.color);
-    $('#dancer-number').textContent=complete?'COMPLETE!':state.remaining;
-    $('#dj-number').textContent=complete?'COMPLETE!':state.remaining;
-    $('#dancer-number').classList.toggle('complete',complete);$('#dj-number').classList.toggle('complete',complete);
-    $('#dancer-number').setAttribute('aria-label',complete?'목표 달성':`남은 흔들기 ${state.remaining}회`);
     $('#motion-tools').classList.toggle('hidden',complete);
     $$('.complete-actions').forEach(el=>el.classList.toggle('hidden',!complete));
     $$('.restart').forEach(el=>el.disabled=state.online<2);
     $('#rotate-hint').classList.toggle('hidden',complete);
-    if(changed){$('#dancer-number').classList.remove('bump');void $('#dancer-number').offsetWidth;$('#dancer-number').classList.add('bump');}
-    renderControls();
+    if(state.role==='dj')renderControls();
     if(complete && celebration!==String(state.round)){celebration=String(state.round);confetti();}
   }
 }
