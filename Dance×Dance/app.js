@@ -1,18 +1,18 @@
-import { PartyClient } from './party-client.mjs?v=20261129-sound1';
-import { createMotionSensor } from './motion.mjs?v=20261129-sound1';
-import {DJMixer} from './audio/dj-mixer.mjs?v=20261129-sound1';
-import {scratchVelocity} from './audio/scratch-core.mjs?v=20261129-sound1';
-import {rotationDelta,rotatedGain} from './audio/knob-rotation.mjs?v=20261129-sound1';
-import {formatTrackProgress} from './audio/playback-display.mjs?v=20261129-sound1';
-import {DJAudio} from './audio/audio-engine.mjs?v=20261129-sound1';
-import {ControllerPlaylist} from './controller-playlist.mjs?v=20261129-sound1';
-import {TrackFiles} from './track-files.mjs?v=20261129-sound1';
-import {TrackTransfer} from './track-transfer.mjs?v=20261129-sound1';
-import {TrackSettings} from './track-settings.mjs?v=20261129-sound1';
-import {icon} from './ui-icons.mjs?v=20261129-sound1';
+import { PartyClient } from './party-client.mjs?v=20261129-transfer1';
+import { createMotionSensor } from './motion.mjs?v=20261129-transfer1';
+import {DJMixer} from './audio/dj-mixer.mjs?v=20261129-transfer1';
+import {scratchVelocity} from './audio/scratch-core.mjs?v=20261129-transfer1';
+import {rotationDelta,rotatedGain} from './audio/knob-rotation.mjs?v=20261129-transfer1';
+import {formatTrackProgress} from './audio/playback-display.mjs?v=20261129-transfer1';
+import {DJAudio} from './audio/audio-engine.mjs?v=20261129-transfer1';
+import {ControllerPlaylist} from './controller-playlist.mjs?v=20261129-transfer1';
+import {TrackFiles} from './track-files.mjs?v=20261129-transfer1';
+import {TrackTransfer} from './track-transfer.mjs?v=20261129-transfer1';
+import {TrackSettings} from './track-settings.mjs?v=20261129-transfer1';
+import {icon} from './ui-icons.mjs?v=20261129-transfer1';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
-const APP_VERSION = '20261129-sound1';
+const APP_VERSION = '20261129-transfer1';
 const DEVICE_KEY = 'dance-together-v3-device';
 function isMobileDevice(nav,coarse){
   const ua=nav.userAgent||'';
@@ -42,8 +42,8 @@ const engine=new DJAudio(audioElements,{async readTrack(track,signal){
  if(signal.aborted)throw new Error('오디오 연결이 종료됐어요.');return bytes;
 }});
 const mixer=new DJMixer(audioElements,{engine,canPlay:canControl,onEnded(i){if(canControl())queue({['playing'+sides[i]]:false},true);}});
-function trackProgress(id,value,direction){
- fileProgress.set(id,{value,direction});trackSettings?.progress(id,value,direction);renderTransferStatus();
+function trackProgress(id,value,direction,stage){
+ fileProgress.set(id,{value,direction,stage});trackSettings?.progress(id,value,direction);renderTransferStatus();
 }
 function renderTransferStatus(){
  const status=$('#audio-status');
@@ -53,7 +53,10 @@ function renderTransferStatus(){
  const current=receiving||failed,message=playbackMessages.find(Boolean);
  status.classList.toggle('hidden',!current&&!message);
  if(message&&!receiving)status.textContent=message;
- else if(current)status.textContent=receiving?`컴퓨터에서 음원 받는 중 · ${current.track.title} ${Math.round(current.progress.value*100)}%`:'음원을 받으려면 컴퓨터의 이 페이지를 열어주세요.';
+ else if(current){
+  const stage=current.progress?.stage,percent=current.progress?.value;
+  status.textContent=stage==='missing'?'음원을 추가한 컴퓨터의 이 페이지를 열어주세요. 컴퓨터에 음원 파일이 남아 있는지도 확인해주세요.':stage==='waiting'?`컴퓨터의 음원 전송을 기다리는 중 · ${current.track.title}`:stage==='connecting'?`컴퓨터와 음원 전달을 준비하는 중 · ${current.track.title}`:receiving?`컴퓨터에서 음원 받는 중 · ${current.track.title} ${percent>0&&percent<.01?'1% 미만':Math.round(percent*100)+'%'}`:'음원을 받으려면 컴퓨터의 이 페이지를 열어주세요.';
+ }
 }
 function prefetchTracks(){
  if(!transfer||closed)return;

@@ -1,4 +1,4 @@
-import {defaultTracks,validateTracks} from './tracks.mjs?v=20261129-sound1';
+import {defaultTracks,validateTracks} from './tracks.mjs?v=20261129-transfer1';
 const KEY='dance-track-list-v1';
 export class ControllerPlaylist {
  constructor({storage,mobile}){
