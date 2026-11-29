@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#080808"><title>동작 기록 · Dance×Dance</title><link rel="stylesheet" href="style.css?v=20261129-recorder1"><script type="module" src="app.mjs?v=20261129-recorder1"></script></head>
+<body>
+<main>
+ <header><p class="brand">DANCE×DANCE <span>MOTION RECORDER</span></p><h1>동작 기록</h1><p class="intro">센서를 켜고 동작을 선택한 뒤<br>시작부터 종료까지 한 샘플로 기록해요.</p></header>
+ <section class="panel" aria-labelledby="sensor-title"><h2 id="sensor-title"><span class="step">1</span> 센서 켜기</h2><button id="enable-sensor" type="button">센서 켜기</button><p id="sensor-status" class="note" role="status">아이폰 Safari에서 접근을 물으면 허용해주세요.</p><div class="axes" aria-label="실시간 가속도"><div><span>X</span><output id="axis-x">—</output></div><div><span>Y</span><output id="axis-y">—</output></div><div><span>Z</span><output id="axis-z">—</output></div></div><p id="sensor-source" class="small">가속도 단위: m/s²</p></section>
+ <section class="panel"><h2><span class="step">2</span> 동작 선택</h2><fieldset id="actions" disabled><legend class="sr-only">기록할 동작</legend><div class="actions"><label><input type="radio" name="action" value="scratch"><span>스크래치</span></label><label><input type="radio" name="action" value="eq"><span>EQ</span></label><label><input type="radio" name="action" value="volume"><span>볼륨</span></label><label><input type="radio" name="action" value="jump"><span>점프</span></label><label><input type="radio" name="action" value="rest"><span>쉬기</span></label></div></fieldset><p class="small">기록 중에는 선택한 동작을 바꿀 수 없어요.</p></section>
+ <section class="panel record-panel"><h2><span class="step">3</span> 기록하기</h2><div class="record-readout"><strong id="record-action">동작을 선택해주세요</strong><output id="record-time">0.0초</output><span id="record-points">0개 센서값</span></div><div class="record-buttons"><button id="start-recording" type="button" disabled>기록 시작</button><button id="stop-recording" type="button" disabled>기록 종료</button></div><p id="record-status" class="note" role="status">센서를 켠 뒤 동작을 선택해주세요.</p></section>
+ <section class="panel" aria-labelledby="samples-title"><div class="section-heading"><h2 id="samples-title">기록한 샘플</h2><span id="sample-count">0개</span></div><p id="empty-recordings" class="small">아직 기록이 없어요. 같은 동작을 여러 번 기록해도 돼요.</p><ol id="sample-list"></ol><button id="export-recordings" type="button" disabled>전체 기록 내보내기</button><p id="export-status" class="note" role="status">모든 샘플을 JSON 파일 하나로 공유해요.<br>파일 공유가 지원되지 않으면 다운로드해요.</p></section>
+ <footer><p id="storage-status">저장된 기록을 확인하는 중…</p><p>기록 중에는 Safari 화면을 켜두세요.<br>다른 화면으로 이동하면 진행 중인 샘플을 종료해요.</p></footer>
+</main>
+</body></html>

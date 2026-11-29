@@ -19,6 +19,7 @@ class StaticAssetTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, patch.object(server, 'ROOT', Path(directory)):
             for relative in ('party-client.mjs', 'motion.mjs', 'session.mjs', 'tracks.mjs',
                              'track-files.mjs', 'track-settings.mjs', 'track-transfer.mjs', 'ui-icons.mjs', 'controller-playlist.mjs', 'peer-file-link.mjs', 'file-relay.mjs', 'countdown.mjs', 'moves.mjs',
+                             'recorder/index.html', 'recorder/app.mjs', 'recorder/style.css', 'recorder/recording.mjs', 'recorder/export.mjs', 'recorder/store.mjs',
                              'audio/audio-session.mjs', 'audio/audio-engine.mjs',
                              'audio/scratch-worklet.mjs', 'audio/buffer-deck.mjs',
                              'audio/playback-display.mjs', 'vendor/p5.party-0.16.0.js',
@@ -31,6 +32,13 @@ class StaticAssetTests(unittest.TestCase):
                 self.assertEqual(status, 200, relative)
                 self.assertEqual(body, b'public asset')
                 self.assertIsNotNone(mime)
+
+    def test_recorder_directory_opens_its_index(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(server, 'ROOT', Path(directory)):
+            target = Path(directory) / 'recorder' / 'index.html'
+            target.parent.mkdir()
+            target.write_bytes(b'recorder page')
+            self.assertEqual(self.request('/recorder/?v=release')[0:2], (200, b'recorder page'))
 
     def test_resolved_asset_paths_cannot_expose_private_files(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(server, 'ROOT', Path(directory)):
