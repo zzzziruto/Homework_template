@@ -745,7 +745,7 @@ dialog.track-settings {
 .dancer-moves [data-move="tempo"] { --move-height: 68%; --move-top: 44%; }
 #move-waiting { text-align: center; font-size: clamp(20px, 5.5vw, 36px); font-weight: 700; line-height: 1.5; padding: 20px; }
 /* Reserve separate bands for the clock, complete PNG and shared count. */
-.dancer.showing-move { background: #f0f; }
+.dancer.showing-move { background: var(--movement-color, #ff00ff); }
 .dancer.showing-move .dancer-moves { inset: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
 #mission-time, .dancer.showing-move > .big-number {
   position: absolute; left: 50%; transform: translateX(-50%); margin: 0;

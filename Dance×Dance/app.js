@@ -3,7 +3,9 @@ import {loadGameModel} from './game-model.mjs';
 import {MoveSender,MoveDisplay} from './moves.mjs?v=20261129-moves1';
 import {CountdownDisplay} from './countdown.mjs?v=20261129-countdown1';
 import { PartyClient } from './party-client.mjs?v=20261130-mission1';
-import { createMotionSensor } from './motion.mjs?v=20261129-transfer1';
+import { createMotionSensor, MovementPulse } from './motion.mjs?v=20261130-motion-color1';
+import { readAcceleration } from './recorder/recording.mjs?v=motion4';
+import { COLORS } from './session.mjs?v=20261130-mission1';
 import {DJMixer} from './audio/dj-mixer.mjs?v=20261129-transfer1';
 import {scratchVelocity} from './audio/scratch-core.mjs?v=20261129-transfer1';
 import {rotationDelta,rotatedGain} from './audio/knob-rotation.mjs?v=20261129-transfer1';
@@ -16,7 +18,9 @@ import {TrackSettings} from './track-settings.mjs?v=20261129-transfer1';
 import {icon} from './ui-icons.mjs?v=20261129-transfer1';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
-const APP_VERSION = '20261130-mission1';
+const APP_VERSION = '20261130-motion-color1';
+const movementPulse = new MovementPulse();
+let dancerColor = 0;
 const countdownDisplay=new CountdownDisplay();
 const moveDisplay=new MoveDisplay({waiting:$('#move-waiting'),images:$$('[data-move]')});
 const moveSender=new MoveSender({request:body=>client.request('move',body),onError:error=>notify(error.message)});
@@ -419,6 +423,7 @@ function dancerActive(){
   return !closed&&online&&!document.hidden&&state?.role==='dancer'&&['preparing','playing'].includes(state.phase);
 }
 function stopMotion(){
+  movementPulse.reset();
   motionAttempt++;sensor.stop();enabling=false;targetKey='';mission?.setTarget(null);
   screenLock?.release().catch(()=>{});screenLock=null;
 }
@@ -436,7 +441,11 @@ function syncDancer(){
   const key=state?state.epoch+':'+state.round:'';
   if(key!==sessionKey||!dancerActive()){
     if(enabling||motionEnabled||targetKey)stopMotion();
-    if(key!==sessionKey)motionError='';
+    if(key!==sessionKey){
+      motionError='';
+      dancerColor=0;
+      $('#dancer').style.setProperty('--movement-color',COLORS[dancerColor]);
+    }
     sessionKey=key;
   }
   if(!dancerActive())return;
@@ -450,9 +459,15 @@ function syncDancer(){
   }
 }
 function motion(event){
-  if(!targetKey||!dancerActive()||state.phase!=='playing'||performance.now()>=endsAt)return;
+  const now=performance.now();
+  if(!motionEnabled||!dancerActive()||state.phase!=='playing'||now>=endsAt)return;
+  if(movementPulse.detect(readAcceleration(event),now)){
+    dancerColor=(dancerColor+1)%COLORS.length;
+    $('#dancer').style.setProperty('--movement-color',COLORS[dancerColor]);
+  }
+  if(!targetKey)return;
   try{
-    const count=mission.sample(event,performance.now());
+    const count=mission.sample(event,now);
     for(let i=0;i<count;i++){
       act('gesture',{epoch:state.epoch,round:state.round,cue:state.cue,kind:state.dancerMove.kind,event:crypto.randomUUID()}).catch(error=>notify(error.message));
     }

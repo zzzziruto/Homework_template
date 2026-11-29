@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createMotionSensor} from '../motion.mjs';
+import {createMotionSensor,MovementPulse} from '../motion.mjs';
 function fake(permission){const w=new EventTarget();w.isSecureContext=true;w.DeviceMotionEvent=permission?{requestPermission:permission}:{};return w;}
 function sample(w,value={x:0,y:0,z:0}){const e=new Event('devicemotion');e.acceleration=value;w.dispatchEvent(e);}
 test('permission is requested synchronously in tap; ON waits for actual valid sensor data',async()=>{
@@ -38,4 +38,22 @@ test('stopping during signal detection does not let old cleanup cancel an immedi
   await Promise.resolve();await Promise.resolve();await Promise.resolve();s.stop();
   const retry=s.enable();await cancelled;await Promise.resolve();await Promise.resolve();sample(w);
   await retry;assert.equal(s.enabled,true);s.stop();
+});
+
+test('local color pulses ignore resting noise and throttle rapid sensor frames',()=>{
+  const pulse=new MovementPulse();
+  const linear=x=>({x,y:0,z:0,source:'acceleration'});
+  assert.equal(pulse.detect(linear(0.2),0),false);
+  assert.equal(pulse.detect(linear(6),20),true);
+  assert.equal(pulse.detect(linear(6),40),false);
+  assert.equal(pulse.detect(linear(0),490),false);
+  assert.equal(pulse.detect(linear(-4),500),true);
+});
+test('gravity-inclusive readings at rest do not trigger color changes after enabling or resuming',()=>{
+  const pulse=new MovementPulse();
+  const gravity=(x,z)=>({x,y:0,z,source:'accelerationIncludingGravity'});
+  assert.equal(pulse.detect(gravity(0,9.81),0),false);
+  assert.equal(pulse.detect(gravity(0,9.81),20),false);
+  assert.equal(pulse.detect(gravity(4,9.81),40),true);
+  assert.equal(pulse.detect(gravity(9.81,0),1000),false);
 });

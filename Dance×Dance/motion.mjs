@@ -42,3 +42,37 @@ export function createMotionSensor(win,{onSample=()=>{},onStatus=()=>{},timeoutM
   }
   return {enable,stop,get enabled(){return enabled;}};
 }
+
+// Local visual feedback uses physical movement even without a mission cue.
+export class MovementPulse {
+  constructor() { this.reset(); }
+
+  reset() {
+    this.gravity = null;
+    this.previousTime = null;
+    this.lastPulse = -Infinity;
+  }
+
+  detect(reading, now) {
+    if (!reading) return false;
+    const dt = this.previousTime === null ? 0 : now - this.previousTime;
+    if (dt < 0 || dt > 500) this.reset();
+    this.previousTime = now;
+    let {x, y, z} = reading;
+    if (reading.source === 'accelerationIncludingGravity') {
+      this.gravity ??= {x, y, z};
+      const blend = 1 - Math.exp(-Math.max(0, dt) / 400);
+      x -= this.gravity.x;
+      y -= this.gravity.y;
+      z -= this.gravity.z;
+      this.gravity.x += x * blend;
+      this.gravity.y += y * blend;
+      this.gravity.z += z * blend;
+    } else {
+      this.gravity = null;
+    }
+    if (Math.hypot(x, y, z) < 2.5 || now - this.lastPulse < 450) return false;
+    this.lastPulse = now;
+    return true;
+  }
+}
