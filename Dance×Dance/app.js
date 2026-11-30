@@ -18,7 +18,7 @@ import {TrackSettings} from './track-settings.mjs?v=20261129-transfer1';
 import {icon} from './ui-icons.mjs?v=20261129-transfer1';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
-const APP_VERSION = '20261130-live-color1';
+const APP_VERSION = '20261130-waiting1';
 const movementPulse = new MovementPulse();
 let movementStep = 0;
 const countdownDisplay=new CountdownDisplay();
@@ -170,11 +170,12 @@ function render() {
     return;
   }
   const phase=state.phase;
+  $('#waiting-poses').classList.toggle('hidden',phase!=='waiting');
   $('#connection').textContent=online?(state.online===2?'둘이 연결됨':phase==='complete'?'친구가 나갔어요.':'친구를 기다리는 중'):'다시 연결하는 중…';
   if(phase==='waiting'||phase==='countdown'){
     screen('waiting');$('#waiting').classList.toggle('counting',phase==='countdown');
-    $('#waiting-note').textContent=phase==='countdown'?'잠시 후 역할이 정해져요.':'친구를 기다리고 있어요.';
-    $('#waiting-description').textContent=phase==='countdown'?'':'두 사람이 접속하면 3초 뒤 역할이 정해져요.';
+    $('#waiting-note').textContent=phase==='countdown'?'잠시 후 역할이 정해져요.':'친구와 연결하는 중...';
+    $('#waiting-description').textContent=phase==='countdown'?'':'두 기기가 접속하면 시작돼요';
     countdown();
   }else if(phase==='role'){
     screen('role');$('#role-title').textContent=state.role==='dancer'?'DANCER!':'DJ!';
@@ -193,7 +194,7 @@ function render() {
     if(state.role==='dj')renderControls();
   }
 }
-function countdown(){if(state?.phase==='countdown')$('#waiting-title').textContent=countdownDisplay.seconds();else if(state?.phase==='waiting')$('#waiting-title').textContent='LET’S DANCE!';}
+function countdown(){if(state?.phase==='countdown')$('#waiting-title').textContent=countdownDisplay.seconds();else if(state?.phase==='waiting')$('#waiting-title').textContent='DANCE×DANCE';}
 function drawTime(){
   if(!timerRound)return;
   const seconds=Math.max(0,Math.ceil((endsAt-performance.now())/1000));
@@ -257,9 +258,9 @@ const client=new PartyClient({device,mobile:IS_MOBILE,visible:!document.hidden,p
   },
   onFull(){
     stopMotion();mixer.halt();clearDJGestures();
-    joined=false;closed=true;screen('waiting');$('#waiting-note').textContent='두 사람이 이미 접속 중이에요.';
+    joined=false;closed=true;$('#waiting-poses').classList.add('hidden');$('#waiting').classList.remove('counting');screen('waiting');$('#waiting-note').textContent='두 사람이 이미 접속 중이에요.';
     transfer?.destroy();
-    $('#waiting-title').textContent='LET’S DANCE!';$('#waiting-description').textContent='기존 기기에서 나간 뒤 다시 연결해주세요.';
+    $('#waiting-title').textContent='DANCE×DANCE';$('#waiting-description').textContent='기존 기기에서 나간 뒤 다시 연결해주세요.';
     $('#reconnect').classList.remove('hidden');
   }
 });
@@ -268,11 +269,12 @@ const trackSettings=IS_MOBILE?null:new TrackSettings({dialog:$('#settings'),stor
 trackSettings?.sync(initialPlaylist);
 async function connect(){
   closed=false;showReconnect(false);
+  $('#waiting-poses').classList.toggle('hidden',!IS_MOBILE);
   clearTimeout(connectionTimer);connectionTimer=setTimeout(()=>{
     if(!joined&&!closed){$('#waiting-note').textContent='연결이 조금 늦어지고 있어요.';$('#waiting-description').textContent='인터넷 연결을 확인한 뒤 다시 연결해주세요.';$('#reconnect').classList.remove('hidden');}
   },15000);
   try{await client.connect();if(!closed){joined=true;if(!transfer)transfer=new TrackTransfer({party:client.party,store:fileStore,stream:()=>client.stream,onProgress:trackProgress});prefetchTracks();restoreControllerTracks();}}
-  catch(error){if(closed)return;joined=false;$('#waiting-note').textContent='연결을 확인해주세요.';$('#waiting-description').textContent=error.message;if(!IS_MOBILE)$('#mobile-phase').textContent=error.message;showReconnect(true);notify(error.message);}
+  catch(error){if(closed)return;joined=false;$('#waiting-poses').classList.add('hidden');$('#waiting-note').textContent='연결을 확인해주세요.';$('#waiting-description').textContent=error.message;if(!IS_MOBILE)$('#mobile-phase').textContent=error.message;showReconnect(true);notify(error.message);}
   finally{clearTimeout(connectionTimer);}
 }
 document.addEventListener('visibilitychange',()=>{if(!closed){
@@ -544,8 +546,9 @@ async function leaveSession(){
   localStorage.removeItem(DEVICE_KEY);device=null;
   $('#enable-motion').classList.remove('hidden');$('#motion-message').textContent='';$('#toast').classList.add('hidden');
   $$('dialog[open]').forEach(el=>el.close());
+  $('#waiting-poses').classList.add('hidden');
   $('#waiting').classList.remove('counting');screen('waiting');
-  $('#waiting-note').textContent='이 기기에서 나왔어요.';$('#waiting-title').textContent='LET’S DANCE!';
+  $('#waiting-note').textContent='이 기기에서 나왔어요.';$('#waiting-title').textContent='DANCE×DANCE';
   $('#waiting-description').textContent='참가 정보와 움직임 감지를 정리했어요. 연결을 종료하는 중…';
   $('#reconnect').classList.add('hidden');$('#connection').textContent='';
   try{await client.leave();}catch{} // Always disconnect, even if the host cannot acknowledge leaving.
