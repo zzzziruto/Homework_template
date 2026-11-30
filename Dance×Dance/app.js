@@ -18,7 +18,7 @@ import {TrackSettings} from './track-settings.mjs?v=20261129-transfer1';
 import {icon} from './ui-icons.mjs?v=20261129-transfer1';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
-const APP_VERSION = '20261130-goals1';
+const APP_VERSION = '20261130-dancer-layout1';
 const movementPulse = new MovementPulse();
 let dancerColor = 0;
 const countdownDisplay=new CountdownDisplay();

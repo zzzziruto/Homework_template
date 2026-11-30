@@ -63,7 +63,6 @@ button:focus-visible,
 }
 .waiting h1,
 .role h1,
-.big-number,
 .dj-number {
   font-family: Impact, Haettenschweiler, "Arial Narrow", sans-serif;
   font-weight: 900;
@@ -92,9 +91,6 @@ button:focus-visible,
   color: #000;
   display: grid;
   place-items: center;
-}
-.big-number {
-  font-size: clamp(42px, 12vw, 90px);
 }
 .motion-tools {
   position: absolute;
@@ -747,23 +743,37 @@ dialog.track-settings {
   .settings-toolbar .icon-button, .settings-symbol { width: 30px; height: 30px; }
 }
 
-/* Size and position each complete PNG against the whole phone screen. */
+@font-face {
+  font-family: "Anton";
+  src: url("assets/fonts/Anton-Regular.ttf") format("truetype");
+  font-display: swap;
+}
+.dancer-layout {
+  position: absolute;
+  inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  container-type: size;
+}
 .dancer-moves { position: absolute; inset: 0; display: grid; place-items: center; }
 .dancer-moves img { position: absolute; left: var(--move-left, 50%); top: var(--move-top, 49%); height: var(--move-height, 60%); width: auto; max-width: 84%; max-height: 80%; min-height: 0; min-width: 0; transform: translate(-50%, -50%); object-fit: contain; object-position: center; }
-.dancer-moves [data-move="scratch"] { --move-height: 60%; --move-top: 49%; }
+.dancer-moves [data-move="scratch"] { --move-height: 59.6%; --move-top: 48.6%; }
 .dancer-moves [data-move="eq"] { --move-height: 66%; --move-top: 47%; }
 .dancer-moves [data-move="volume"] { --move-height: 53%; --move-top: 51.5%; --move-left: 47%; }
-.dancer-moves [data-move="tempo"] { --move-height: 68%; --move-top: 44%; }
+.dancer-moves [data-move="tempo"] { --move-height: 68%; --move-top: 48%; }
 #move-waiting { text-align: center; font-size: clamp(20px, 5.5vw, 36px); font-weight: 700; line-height: 1.5; padding: 20px; }
 /* Reserve separate bands for the clock, complete PNG and shared count. */
 .dancer.showing-move { background: var(--movement-color, #ff00ff); }
-.dancer.showing-move .dancer-moves { inset: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
-#mission-time, .dancer.showing-move > .big-number {
-  position: absolute; left: 50%; transform: translateX(-50%); margin: 0;
-  line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums;
+#mission-time, #dancer-number {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, -50%) scaleX(1.1);
+  font-family: "Anton", Impact, sans-serif;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  -webkit-text-stroke: .015em currentColor;
+  line-height: 1;
 }
-#mission-time { top: max(2%, env(safe-area-inset-top)); color: white; font-size: min(9vw, 7svh); }
-.dancer.showing-move > .big-number { bottom: max(2%, env(safe-area-inset-bottom)); font-size: min(20vw, 12svh); }
+#mission-time { top: 8.4%; color: white; font-size: min(15cqw, 6.65cqh); }
+#dancer-number { top: 91.8%; color: black; font-size: min(8.4cqw, 3.7cqh); }
 .prepare { display: grid; place-items: center; text-align: center; padding: 24px; }
 .prepare h1 { color: var(--cyan); }
 .prepare p { line-height: 1.6; }
