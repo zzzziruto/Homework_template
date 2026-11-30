@@ -24,14 +24,18 @@ test('a third device cannot replace active players and a second tab does not cou
  const f=fixture();f.tick();f.peers.push(peer(c,1),peer(a,2,'mobile',d));f.tick(2);
  assert.deepEqual(f.state.members.map(m=>m.id),[a,b]);assert.equal(f.state.members.find(m=>m.id===a).stream,d);
 });
-test('counts are shared, duplicate commands are ignored, completion and replay preserve rules',()=>{
+test('counts are shared, duplicate commands are ignored and a success remains final after the deadline',()=>{
  const f=fixture();f.tick();f.tick(5000);f.ready();f.move('scratch');
  const first=f.hit('one',5320);assert.equal(first.remaining,29);
  f.tick(5700);assert.equal(f.state.remaining,29);
  f.hit('one',6020);assert.equal(f.state.remaining,29);
  for(let i=1;i<30;i++)f.hit('gesture-'+i,6020+i*320);
  assert.equal(f.state.remaining,0);assert.equal(f.state.phase,'complete');assert.equal(viewSession(f.state,b).remaining,0);
- f.send(b,'restart',{},40000);assert.equal(f.state.phase,'countdown');assert.equal(f.state.round,2);assert.equal(f.state.remaining,30);assert.ok(f.state.members.every(m=>m.role===null));
+ const finished=f.state.finishedAt;
+ f.tick(95001);f.hit('after-timeout',95002);f.send(b,'restart',{round:1});
+ assert.equal(f.state.result,'success');assert.equal(f.state.deadline,null);
+ assert.equal(f.state.finishedAt,finished);assert.equal(f.state.round,1);assert.equal(f.state.remaining,0);
+ assert.equal(viewSession(f.state,a).result,viewSession(f.state,b).result);
 });
 test('only the DJ writes controls; rejected patches do not partially update shared state',()=>{
  const f=fixture();f.tick();f.tick(5000);f.ready();f.move('scratch');
@@ -118,4 +122,15 @@ test('a sleeping participant keeps its slot and deadline throughout an active mi
  f.peers.push(peer(b,end-300,'mobile',d));f.tick(end-300);
  assert.equal(f.state.phase,'playing');assert.equal(f.state.deadline,end);
  f.tick(end);assert.equal(f.state.result,'timeout');
+});
+
+test('both timeout retry buttons start just one fresh mission with the same two players',()=>{
+ const f=fixture();f.tick();f.tick(5000);f.ready();f.move('tempo');f.hit('one');
+ const end=f.state.deadline;f.tick(end);
+ assert.equal(f.state.result,'timeout');assert.equal(f.state.remaining,29);assert.equal(f.state.deadline,null);
+ f.hit('late',end+1);assert.equal(f.state.remaining,29);
+ for(const p of f.peers)p.command={seq:f.state.acks[p.stream].seq+1,epoch:f.state.epoch,round:1,name:'restart',body:{round:1}};
+ f.tick(end+2);assert.equal(f.state.round,2);assert.equal(f.state.phase,'countdown');
+ assert.deepEqual(f.state.members.map(m=>m.id),[a,b]);assert.equal(f.state.remaining,30);assert.equal(f.state.result,null);
+ f.tick(end+5002);f.ready();assert.equal(f.state.deadline-f.state.startedAt,90000);
 });

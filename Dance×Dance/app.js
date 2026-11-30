@@ -2,10 +2,10 @@ import {MissionMotion} from './mission-motion.mjs';
 import {loadGameModel} from './game-model.mjs';
 import {MoveSender,MoveDisplay} from './moves.mjs?v=20261129-moves1';
 import {CountdownDisplay} from './countdown.mjs?v=20261129-countdown1';
-import { PartyClient } from './party-client.mjs?v=20261130-mission1';
+import { PartyClient } from './party-client.mjs?v=20261130-results1';
 import { createMotionSensor, MovementPulse } from './motion.mjs?v=20261130-motion-color1';
 import { readAcceleration } from './recorder/recording.mjs?v=motion4';
-import { COLORS } from './session.mjs?v=20261130-mission1';
+import { COLORS } from './session.mjs?v=20261130-results1';
 import {DJMixer} from './audio/dj-mixer.mjs?v=20261129-transfer1';
 import {scratchVelocity} from './audio/scratch-core.mjs?v=20261129-transfer1';
 import {rotationDelta,rotatedGain} from './audio/knob-rotation.mjs?v=20261129-transfer1';
@@ -18,7 +18,7 @@ import {TrackSettings} from './track-settings.mjs?v=20261129-transfer1';
 import {icon} from './ui-icons.mjs?v=20261129-transfer1';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
-const APP_VERSION = '20261130-motion-color1';
+const APP_VERSION = '20261130-results1';
 const movementPulse = new MovementPulse();
 let dancerColor = 0;
 const countdownDisplay=new CountdownDisplay();
@@ -44,7 +44,7 @@ let motionEnabled=false, motionAttempt=0, enabling=false, readyPending=false;
 let mission=null, modelLoading=false, motionError='', targetKey='', sessionKey='';
 let timerRound='', endsAt=0;
 let wheelDrag=null, sliderDrag=null, angles={L:0,R:0}, lastServerAngles={L:null,R:null};
-let celebration='', messageTimer, connectionTimer, visibleScreen='';
+let retryPending=false, messageTimer, connectionTimer, visibleScreen='';
 const sides=['L','R'],eqDrags=new Map();
 const fileStore=new TrackFiles(),prefetched=new Map(),fileProgress=new Map(),playbackMessages=[null,null];let transfer=null;
 const audioElements=sides.map(side=>$('#audio-'+side));
@@ -99,20 +99,17 @@ function notify(message) {
 }
 function showReconnect(show){$$('.reconnect').forEach(el=>el.classList.toggle('hidden',!show));}
 function renderMission(next){
-  const complete=next.phase==='complete',timeout=next.result==='timeout';
   document.documentElement.style.setProperty('--beat',next.color);
   for(const id of ['#dancer-number','#dj-number']){
-    const number=$(id),text=complete?(timeout?'시간 종료':'COMPLETE!'):String(next.remaining);
+    const number=$(id),text=String(next.remaining);
     if(number.textContent!==text)number.textContent=text;
-    number.classList.toggle('complete',complete);
-    number.setAttribute('aria-label',complete?(timeout?'시간 종료':'목표 달성'):`남은 동작 ${next.remaining}회`);
+    number.setAttribute('aria-label',`남은 동작 ${next.remaining}회`);
   }
   if(next.phase==='playing'){
     const key=next.epoch+':'+next.round;
     const end=performance.now()+Math.min(90000,Math.max(0,(next.deadline-next.serverTime)*1000));
     endsAt=timerRound===key?Math.min(endsAt,end):end;timerRound=key;
   }else timerRound='';
-  $('#mission-time').classList.toggle('hidden',next.phase!=='playing'&&!timeout);
   drawTime();
 }
 function accept(next) {
@@ -132,12 +129,27 @@ function accept(next) {
   for(const track of removed){transfer?.drop(track.id);prefetched.delete(track.id);fileProgress.delete(track.id);if(!controllerPlaylist.pending?.some(t=>t.id===track.id))fileStore.remove(track.id).catch(()=>{});}
   trackSettings?.sync(next.playlist,next.playlistVersion);controllerPlaylist.observe(next.playlist);
   prefetchTracks();
-  if(newRound){celebration='';clearConfetti();}
   render();renderTransferStatus();restoreControllerTracks();
 }
 function screen(id) {
-  if(visibleScreen!==id){$$('.screen').forEach(el=>el.classList.toggle('hidden',el.id!==id));visibleScreen=id;}
+  if(visibleScreen===id)return;
+  if(visibleScreen==='result')clearConfetti();
+  $$('.screen').forEach(el=>el.classList.toggle('hidden',el.id!==id));
+  $('.topbar').classList.toggle('hidden',id==='result');
   document.body.classList.toggle('is-dancer',id==='dancer');
+  visibleScreen=id;
+}
+function renderResult(){
+  const result=$('#result'),entering=visibleScreen!=='result'||result.dataset.outcome!==state.result;
+  result.dataset.outcome=state.result;
+  $('#retry-round').disabled=retryPending||!online||state.online<2;
+  screen('result');
+  if(entering){
+    $$('dialog[open]').forEach(el=>el.close());
+    $('#toast').classList.add('hidden');
+    $('#result-title').focus({preventScroll:true});
+    if(state.result==='success')confetti();else clearConfetti();
+  }
 }
 function render() {
   if(!state)return;
@@ -166,21 +178,17 @@ function render() {
     button.classList.toggle('hidden',!dancer);
     button.disabled=modelLoading||enabling||!online||readyPending;
     button.textContent=!mission&&motionError?'모델 다시 불러오기':motionEnabled?'연결 다시 확인':'센서 켜기';
+  }else if(phase==='complete'){
+    renderResult();
   }else{
     screen(state.role==='dancer'?'dancer':'dj');
-    const complete=phase==='complete';
-    $('#dancer').classList.toggle('showing-move',!complete);
-    $('#dancer-moves').classList.toggle('hidden',complete);
-    $$('.complete-actions').forEach(el=>el.classList.toggle('hidden',!complete));
-    $$('.restart').forEach(el=>el.disabled=state.online<2);
-    $('#rotate-hint').classList.toggle('hidden',complete);
     if(state.role==='dj')renderControls();
-    if(complete && state.result==='success' && celebration!==String(state.round)){celebration=String(state.round);confetti();}
   }
 }
 function countdown(){if(state?.phase==='countdown')$('#waiting-title').textContent=countdownDisplay.seconds();else if(state?.phase==='waiting')$('#waiting-title').textContent='LET’S DANCE!';}
 function drawTime(){
-  const seconds=timerRound?Math.max(0,Math.ceil((endsAt-performance.now())/1000)):state?.result==='timeout'?0:90;
+  if(!timerRound)return;
+  const seconds=Math.max(0,Math.ceil((endsAt-performance.now())/1000));
   const text=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
   if($('#mission-time').textContent!==text)$('#mission-time').textContent=text;
 }
@@ -498,7 +506,14 @@ $('#enable-motion').addEventListener('click',async()=>{
   }catch(error){if(attempt===motionAttempt)motionError=error.message;}
   finally{if(attempt===motionAttempt){enabling=false;render();}}
 });
-$$('.restart').forEach(el=>el.addEventListener('click',()=>act('restart').catch(error=>notify(error.message))));
+$('#retry-round').addEventListener('click',async()=>{
+  if(retryPending||state?.result!=='timeout')return;
+  const round=state.round;
+  retryPending=true;$('#retry-round').disabled=true;
+  try{await act('restart',{round});}
+  catch(error){if(state?.round===round)notify(error.message);}
+  finally{retryPending=false;if(!closed&&state)render();}
+});
 $('#help-button').addEventListener('click',()=>$('#help').showModal());
 $('#help-button').innerHTML=icon('help');
 if(IS_MOBILE){$('#settings-button').remove();$('#settings').remove();}
@@ -511,12 +526,12 @@ async function leaveSession(){
   mixer.dispose();clearDJGestures();
   transfer?.destroy();fileProgress.clear();$('#audio-status').classList.add('hidden');
   clearTimeout(sendTimer);clearTimeout(messageTimer);clearTimeout(connectionTimer);clearInterval(countdownTimer);
-  cancelAnimationFrame(wheelFrame);clearConfetti();celebration='';
+  cancelAnimationFrame(wheelFrame);clearConfetti();
   stopMotion();mission?.recognizer.model.dispose();mission=null;
   wheelDrag=null;sliderDrag=null;$$('.dragging').forEach(el=>el.classList.remove('dragging'));
   localStorage.removeItem(DEVICE_KEY);device=null;
   $('#enable-motion').classList.remove('hidden');$('#motion-message').textContent='';$('#toast').classList.add('hidden');
-  $$('dialog[open]').forEach(el=>el.close());$$('.complete-actions').forEach(el=>el.classList.add('hidden'));
+  $$('dialog[open]').forEach(el=>el.close());
   $('#waiting').classList.remove('counting');screen('waiting');
   $('#waiting-note').textContent='이 기기에서 나왔어요.';$('#waiting-title').textContent='LET’S DANCE!';
   $('#waiting-description').textContent='참가 정보와 움직임 감지를 정리했어요. 연결을 종료하는 중…';
@@ -526,7 +541,7 @@ async function leaveSession(){
   $('#reconnect').classList.remove('hidden');
 }
 $('#leave').addEventListener('click',leaveSession);
-$$('.leave-session').forEach(el=>el.addEventListener('click',leaveSession));
+$('#exit-result').addEventListener('click',leaveSession);
 
 const canvas=$('#confetti'),ctx=canvas.getContext('2d');let confettiFrame=0;
 function sizeCanvas(){canvas.width=innerWidth*devicePixelRatio;canvas.height=innerHeight*devicePixelRatio;ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);}
@@ -535,16 +550,16 @@ function clearConfetti(){cancelAnimationFrame(confettiFrame);ctx.clearRect(0,0,i
 function confetti(){
   clearConfetti();const start=performance.now(),colors=['#ff00ef','#00e5e9','#ceff60','#ff7845','#ff98da','#ffff45','#a43dba'];
   const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;
-  const pieces=Array.from({length:reduced?50:280},()=>({x:Math.random()*innerWidth,y:Math.random()*innerHeight-innerHeight,dx:Math.random()*2-1,dy:1.2+Math.random()*2.6,angle:Math.random()*6.28,spin:Math.random()*.12-.06,w:5+Math.random()*7,h:6+Math.random()*9,color:colors[Math.floor(Math.random()*colors.length)]}));
+  const pieces=Array.from({length:reduced?50:280},()=>({x:Math.random()*innerWidth,y:Math.random()*innerHeight,dx:Math.random()*2-1,dy:1.2+Math.random()*2.6,angle:Math.random()*6.28,spin:Math.random()*.12-.06,w:5+Math.random()*7,h:6+Math.random()*9,color:colors[Math.floor(Math.random()*colors.length)]}));
   let previous=start;
   function frame(now){
     const dt=Math.min(2,(now-previous)/16.67);previous=now;ctx.clearRect(0,0,innerWidth,innerHeight);
     for(const p of pieces){
       if(!reduced){p.x+=p.dx*dt;p.y+=p.dy*dt;p.angle+=p.spin*dt;}
-      ctx.save();ctx.translate(p.x,reduced?p.y+innerHeight:p.y);ctx.rotate(p.angle);ctx.fillStyle=p.color;ctx.fillRect(-p.w/2,-p.h/2,p.w,p.h);ctx.fillStyle='#ffffff70';ctx.fillRect(-p.w/2,-p.h/2,p.w,1.5);ctx.restore();
-      if(p.y>innerHeight+20&&now-start<9000)p.y=-20;
+      ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.angle);ctx.fillStyle=p.color;ctx.fillRect(-p.w/2,-p.h/2,p.w,p.h);ctx.fillStyle='#ffffff70';ctx.fillRect(-p.w/2,-p.h/2,p.w,1.5);ctx.restore();
+      if(p.y>innerHeight+20)p.y=-20;
     }
-    if(!reduced&&now-start<14000)confettiFrame=requestAnimationFrame(frame);
+    if(!reduced)confettiFrame=requestAnimationFrame(frame);
   }
   confettiFrame=requestAnimationFrame(frame);
 }

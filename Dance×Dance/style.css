@@ -96,9 +96,6 @@ button:focus-visible,
 .big-number {
   font-size: clamp(42px, 12vw, 90px);
 }
-.big-number.complete {
-  font-size: clamp(36px, 10.5vw, 86px);
-}
 .motion-tools {
   position: absolute;
   bottom: max(20px, env(safe-area-inset-bottom));
@@ -132,28 +129,42 @@ button:focus-visible,
 .motion-tools .quiet {
   color: #000;
 }
-.complete-actions {
+.result {
+  --result-bg: #ff00ff;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  background: var(--result-bg);
+  color: #000;
+}
+.result[data-outcome="success"] { --result-bg: #00ffff; }
+.result h1 { position: relative; margin: 0; line-height: 0; }
+.result h1:focus { outline: none; }
+.result h1 img { display: block; height: min(16vw, 22svh, 148px); width: auto; }
+.result[data-outcome="success"] .failed-title,
+.result[data-outcome="success"] #retry-round,
+.result[data-outcome="timeout"] .success-title,
+.result[data-outcome="timeout"] #confetti { display: none; }
+.result-actions {
   position: absolute;
-  bottom: max(16px, env(safe-area-inset-bottom));
   left: 50%;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + clamp(16px, 4svh, 38px));
   transform: translateX(-50%);
   display: flex;
   gap: 12px;
   white-space: nowrap;
-  z-index: 6;
 }
-.complete-actions button {
-  background: #000;
-  color: white;
-  border: 1px solid #555;
-  font-size: 1rem;
-  min-height: 44px;
-}
-.complete-actions .leave-session {
-  background: #fff;
+.result-actions button {
+  min-width: clamp(92px, 23vw, 146px);
+  min-height: 46px;
+  background: transparent;
+  border: 2px solid #000;
+  border-radius: 12px;
   color: #000;
-  border-color: #fff;
+  font-weight: 700;
 }
+#retry-round { background: #000; color: var(--result-bg); }
+#retry-round:disabled { opacity: .48; }
 .topbar {
   position: fixed;
   top: max(12px, env(safe-area-inset-top));
@@ -504,9 +515,6 @@ body.is-dancer .topbar {
   border: 1px solid #999;
   font-size: clamp(22px, 5.2vw, 90px);
 }
-.dj-number.complete {
-  font-size: clamp(7px, 1.55vw, 30px);
-}
 #rotate-hint {
   position: absolute;
   bottom: 12%;
@@ -520,7 +528,7 @@ body.is-dancer .topbar {
   width: 100%;
   height: 100%;
   pointer-events: none;
-  z-index: 5;
+  z-index: -1;
 }
 dialog {
   max-height: 85svh;

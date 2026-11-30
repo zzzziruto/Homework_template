@@ -23,8 +23,9 @@ function command(s,member,peer,c,now,bothPresent){
  }
  if(c.round!==s.round)throw new Error('새 라운드가 시작됐어요. 다시 시도해주세요.');
  if(c.name==='restart'){
-  if(s.phase!=='complete')throw new Error('완료 후 다시 시작할 수 있어요.');
-  s.round++;if(s.members.length===2&&s.members.every(m=>now-m.lastSeen<15000))begin(s,now);else{s.phase='waiting';s.deadline=null;}return;
+  if(s.phase!=='complete'||s.result!=='timeout'||c.body?.round!==s.round)throw new Error('시간 종료 후 다시 시작할 수 있어요.');
+  if(!bothPresent)throw new Error('두 기기가 연결되면 다시 시작해주세요.');
+  s.round++;begin(s,now);return;
  }
  if(c.name==='ready'){
   if(member.role!=='dancer')throw new Error('댄서 기기에서 준비해주세요.');
@@ -79,7 +80,7 @@ function command(s,member,peer,c,now,bothPresent){
  throw new Error('알 수 없는 요청이에요.');
 }
 function finish(s,result,now){
- s.phase='complete';s.result=result;s.finishedAt=now;
+ s.phase='complete';s.result=result;s.finishedAt=now;s.deadline=null;
  s.controls.pressedL=s.controls.pressedR=null;s.controls.playingL=s.controls.playingR=false;
 }
 export function stepSession(previous,profiles,now,random=Math.random){
