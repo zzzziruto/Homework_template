@@ -15,7 +15,7 @@ function loadLibrary() {
 
 export async function loadGameModel() {
   const [file] = await Promise.all([
-    fetch(new URL('./DanceDance-motion-model.json', import.meta.url)).then(response => {
+    fetch(new URL('./DanceDance-motion-model.json?v=0e387a16', import.meta.url)).then(response => {
       if (!response.ok) throw new Error('동작 모델을 불러오지 못했어요.');
       return response.json();
     }),

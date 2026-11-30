@@ -1,6 +1,6 @@
 import {OpeningDeck} from './opening-deck.mjs?v=20261130-firstcue';
 import {MissionMotion} from './mission-motion.mjs';
-import {loadGameModel} from './game-model.mjs';
+import {loadGameModel} from './game-model.mjs?v=20261201-model146';
 import {MoveSender,MoveDisplay} from './moves.mjs?v=20261129-moves1';
 import {CountdownDisplay} from './countdown.mjs?v=20261129-countdown1';
 import { PartyClient } from './party-client.mjs?v=20261130-firstcue';
@@ -19,7 +19,7 @@ import {TrackSettings} from './track-settings.mjs?v=20261129-transfer1';
 import {icon} from './ui-icons.mjs?v=20261129-transfer1';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
-const APP_VERSION = '20261201-confetti';
+const APP_VERSION = '20261201-model146';
 const movementPulse = new MovementPulse();
 let movementStep = 0;
 const countdownDisplay=new CountdownDisplay();
