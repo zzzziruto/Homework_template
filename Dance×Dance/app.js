@@ -2,10 +2,10 @@ import {MissionMotion} from './mission-motion.mjs';
 import {loadGameModel} from './game-model.mjs';
 import {MoveSender,MoveDisplay} from './moves.mjs?v=20261129-moves1';
 import {CountdownDisplay} from './countdown.mjs?v=20261129-countdown1';
-import { PartyClient } from './party-client.mjs?v=20261130-results1';
+import { PartyClient } from './party-client.mjs?v=20261130-goals1';
 import { createMotionSensor, MovementPulse } from './motion.mjs?v=20261130-motion-color1';
 import { readAcceleration } from './recorder/recording.mjs?v=motion4';
-import { COLORS } from './session.mjs?v=20261130-results1';
+import { COLORS } from './session.mjs?v=20261130-goals1';
 import {DJMixer} from './audio/dj-mixer.mjs?v=20261129-transfer1';
 import {scratchVelocity} from './audio/scratch-core.mjs?v=20261129-transfer1';
 import {rotationDelta,rotatedGain} from './audio/knob-rotation.mjs?v=20261129-transfer1';
@@ -18,7 +18,7 @@ import {TrackSettings} from './track-settings.mjs?v=20261129-transfer1';
 import {icon} from './ui-icons.mjs?v=20261129-transfer1';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
-const APP_VERSION = '20261130-results2';
+const APP_VERSION = '20261130-goals1';
 const movementPulse = new MovementPulse();
 let dancerColor = 0;
 const countdownDisplay=new CountdownDisplay();
@@ -101,7 +101,7 @@ function showReconnect(show){$$('.reconnect').forEach(el=>el.classList.toggle('h
 function renderMission(next){
   document.documentElement.style.setProperty('--beat',next.color);
   for(const id of ['#dancer-number','#dj-number']){
-    const number=$(id),text=String(next.remaining);
+    const number=$(id),text=next.goal===null?'':String(next.remaining);
     if(number.textContent!==text)number.textContent=text;
     number.setAttribute('aria-label',`남은 동작 ${next.remaining}회`);
   }

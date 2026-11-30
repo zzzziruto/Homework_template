@@ -102,12 +102,12 @@ test('two phones start and share counts with a frozen p5.party host, then surviv
   assert.equal(clients.slice(1).filter(c=>c.isAuthority).length,1);
   const dancer=clients.find(c=>snapshot().members.some(m=>m.id===c.device&&m.role==='dancer'));
   await startMission(dancer,clients.slice(1).find(c=>c!==dancer),advance);
-  const originalDeadline=snapshot().deadline;
+  const originalGoal=snapshot().goal,originalDeadline=snapshot().deadline;
   const shake=dancer.request('gesture',{...context(dancer),event:'live'});advance(300);await shake;
-  assert.equal(snapshot().remaining,29);
+  assert.equal(snapshot().remaining,originalGoal-1);
   const oldHost=clients.slice(1).find(c=>c.isAuthority);oldHost.party.frozen=true;
   const survivor=clients.slice(1).find(c=>c!==oldHost);advance(HOST_LEASE_MS+1500,[survivor]);
-  assert.equal(snapshot().deadline,originalDeadline);assert.equal(survivor.isAuthority,true);assert.equal(snapshot().remaining,29);
+  assert.equal(snapshot().deadline,originalDeadline);assert.equal(survivor.isAuthority,true);assert.equal(snapshot().goal,originalGoal);assert.equal(snapshot().remaining,originalGoal-1);
   assert.equal(snapshot().phase,'playing');assert.ok(now-snapshot().hostTime<1200);
  }finally{for(const c of clients)c.destroy();}
 });
@@ -119,6 +119,7 @@ test('connecting never writes to a multi-writer shared game record',async()=>{
  finally{client.destroy();}
 });
 test('DJ counter follows classified dancer gestures when shared snapshot updates stall but the connection is alive',async t=>{
+ t.mock.method(Math,'random',()=>.99); // The 50-count snapshot must reach both peers.
  let now=10000,dropState=false,repairRequests=0;t.mock.method(Date,'now',()=>now);const nodes=[],views=[null,null];
  function node(){
   const n=transport();nodes.push(n);
@@ -134,17 +135,18 @@ test('DJ counter follows classified dancer gestures when shared snapshot updates
   dj.party.freezeSnapshots=true;dj.party.frozenSnapshot=structuredClone(host.me.snapshot);
   host.hostState.members.forEach(m=>{m.role=m.id===host.device?'dancer':'dj';});host.hostState.revision++;advance(100);
   await startMission(host,dj,advance);
+  assert.ok(views.every(v=>v.goal===50&&v.remaining===50));
   const shake=host.request('gesture',{...context(host),event:'physical-gesture'});advance(400);await shake;
-  assert.equal(views[clients.indexOf(host)].remaining,29);
-  assert.equal(views[clients.indexOf(dj)].remaining,29,'DJ must receive the same authoritative count');
+  assert.equal(views[clients.indexOf(host)].remaining,49);
+  assert.equal(views[clients.indexOf(dj)].remaining,49,'DJ must receive the same authoritative count');
   assert.equal(dj.status,true);
   const stale=structuredClone(host.hostState);
   dropState=true;const second=host.request('gesture',{...context(host),event:'dropped-delivery'});advance(350);await second;
-  assert.equal(views[clients.indexOf(dj)].remaining,29);dropState=false;
+  assert.equal(views[clients.indexOf(dj)].remaining,49);dropState=false;
   const before=repairRequests;dj.lastSnapshotAt=now-2000;dj.tick();dj.tick();
-  assert.ok(repairRequests>before);assert.equal(views[clients.indexOf(dj)].remaining,28,'fresh-state request repairs a missed update');
-  dj.onSessionState({authority:host.stream,snapshot:stale});dj.tick();assert.equal(views[clients.indexOf(dj)].remaining,28,'late state cannot increase the counter');
-  for(let n=3;n<=30;n++){const pending=host.request('gesture',{...context(host),event:'shake-'+n});advance(350);await pending;}
+  assert.ok(repairRequests>before);assert.equal(views[clients.indexOf(dj)].remaining,48,'fresh-state request repairs a missed update');
+  dj.onSessionState({authority:host.stream,snapshot:stale});dj.tick();assert.equal(views[clients.indexOf(dj)].remaining,48,'late state cannot increase the counter');
+  for(let n=3;n<=50;n++){const pending=host.request('gesture',{...context(host),event:'shake-'+n});advance(350);await pending;}
   assert.ok(views.every(v=>v.remaining===0&&v.phase==='complete'));
   host.setVisibility(false);advance(200);assert.equal(dj.isAuthority,true);assert.equal(dj.hostState.remaining,0,'host replacement keeps the newest progress');
  }finally{clients.forEach(c=>c.destroy());}

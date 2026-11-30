@@ -1,4 +1,4 @@
-import {PROTOCOL,createSession,stepSession,viewSession} from './session.mjs?v=20261130-results1';
+import {PROTOCOL,ROUND_GOALS,createSession,stepSession,viewSession} from './session.mjs?v=20261130-goals1';
 const unique=()=>crypto.randomUUID();
 const clone=value=>JSON.parse(JSON.stringify(value));
 export const HOST_LEASE_MS=5000;
@@ -7,7 +7,8 @@ export const STATE_EVENT='dance-session-state-v1';
 export const STATE_REQUEST_EVENT='dance-session-request-v1';
 function validSnapshot(s,authority){
  return s?.protocol===PROTOCOL&&s.authority===authority&&typeof s.epoch==='string'&&Number.isSafeInteger(s.revision)
-  &&Number.isSafeInteger(s.round)&&Number.isInteger(s.remaining)&&s.remaining>=0&&s.remaining<=30
+  &&Number.isSafeInteger(s.round)&&Number.isInteger(s.remaining)&&s.remaining>=0
+  &&(s.goal===null ? s.remaining===0&&['waiting','countdown','role','preparing'].includes(s.phase) : ROUND_GOALS.includes(s.goal)&&s.remaining<=s.goal)
   &&['waiting','countdown','role','preparing','playing','complete'].includes(s.phase)&&Array.isArray(s.members)&&Array.isArray(s.playlist)
   &&s.controls&&typeof s.controls==='object'&&s.acks&&typeof s.acks==='object';
 }
@@ -96,7 +97,7 @@ export class PartyClient{
  publishState(force=false){
   if(!this.isAuthority||!this.hostState||this.destroyed||this.leaving)return;
   const s=this.hostState,now=Date.now();
-  const key=JSON.stringify([this.stream,s.epoch,s.round,s.phase,s.remaining,s.cue,s.deadline,s.result,s.dancerMove,s.members.map(m=>[m.id,m.role])]);
+  const key=JSON.stringify([this.stream,s.epoch,s.round,s.phase,s.goal,s.remaining,s.cue,s.deadline,s.result,s.dancerMove,s.members.map(m=>[m.id,m.role])]);
   if(!force&&key===this.lastBroadcastKey&&now-this.lastBroadcastAt<1000)return;
   this.lastBroadcastKey=key;this.lastBroadcastAt=now;
   this.party.emit(STATE_EVENT,{authority:this.stream,snapshot:clone(s)});

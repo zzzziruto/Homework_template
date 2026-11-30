@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {PROTOCOL,createSession,stepSession,viewSession} from '../session.mjs';
 const a='a'.repeat(36),b='b'.repeat(36),c='c'.repeat(36),d='d'.repeat(36);
 const peer=(id,at=0,kind='mobile',stream=id)=>({protocol:PROTOCOL,id,stream,kind,active:true,joinedAt:at,ping:at,observedAt:at,command:null});
-function fixture(){let s=createSession('test-epoch',0);const peers=[peer(a),peer(b)];let time=0;
- const tick=(at=time)=>{time=at;for(const p of peers)p.observedAt=at;const n=stepSession(s,peers,at,()=>0);if(n)s=n;return s;};
+function fixture(random=()=>0){let s=createSession('test-epoch',0);const peers=[peer(a),peer(b)];let time=0;
+ const tick=(at=time)=>{time=at;for(const p of peers)p.observedAt=at;const n=stepSession(s,peers,at,random);if(n)s=n;return s;};
  const send=(id,name,body={},at=time)=>{const p=peers.find(p=>p.id===id);p.command={seq:(s.acks[p.stream]?.seq||0)+1,epoch:s.epoch,round:s.round,name,body};return tick(at);};
  const context=()=>({epoch:s.epoch,round:s.round});
  const ready=(at=time)=>send(a,'ready',context(),at);
@@ -19,6 +19,35 @@ test('a computer observes; two phones automatically count down and get exactly o
  f.tick(1001);assert.equal(viewSession(f.state,b,1001).countdownMs,2000);f.tick(2001);assert.equal(viewSession(f.state,b,2001).countdownMs,1000);
  assert.equal(f.tick(3000).phase,'countdown');assert.equal(f.tick(3001).phase,'role');assert.deepEqual(f.state.members.map(m=>m.role).sort(),['dancer','dj']);
  assert.equal(f.tick(5000).phase,'role');assert.equal(f.tick(5001).phase,'preparing');assert.equal(viewSession(f.state,a,5001).role,'dancer');
+});
+test('each fifth of the random range selects its shared goal at play start',()=>{
+ const goals=[30,35,40,45,50];
+ for(const [index,goal] of goals.entries()){
+  for(const offset of [0,.9999]){
+   const draws=[0,(index+offset)/goals.length]; // Role assignment, then mission goal.
+   const f=fixture(()=>{assert.ok(draws.length);return draws.shift();});
+   f.tick();f.tick(5000);assert.equal(f.state.goal,null);
+   f.ready();f.ready();assert.equal(draws.length,0);
+   for(const id of [a,b]){
+    const view=viewSession(f.state,id);
+    assert.equal(view.goal,goal);assert.equal(view.remaining,goal);
+   }
+   f.move('scratch');f.hit('first');f.move('tempo');
+   f.peers[0]=peer(a,5500,'mobile',d);f.tick(5500);f.ready();
+   assert.equal(f.state.goal,goal);assert.equal(f.state.remaining,goal-1);
+   f.hit('second');assert.equal(f.state.remaining,goal-2);
+  }
+ }
+});
+test('a timeout retry draws again once the new round starts',()=>{
+ const draws=[0,.45,0,.85];
+ const f=fixture(()=>draws.shift());
+ f.tick();f.tick(5000);f.ready();assert.equal(f.state.remaining,40);
+ f.tick(95000);assert.equal(f.state.result,'timeout');
+ f.send(b,'restart',{round:f.state.round});
+ f.tick(100000);f.ready();f.ready();
+ assert.equal(f.state.goal,50);assert.equal(f.state.remaining,50);
+ assert.equal(f.state.deadline-f.state.startedAt,90000);assert.equal(draws.length,0);
 });
 test('a third device cannot replace active players and a second tab does not count as a phone',()=>{
  const f=fixture();f.tick();f.peers.push(peer(c,1),peer(a,2,'mobile',d));f.tick(2);
@@ -78,7 +107,7 @@ test('either role can leave completion and the other phone keeps its completion 
 test('a replacement after completion starts a fresh round with fresh roles and counts',()=>{
  const f=fixture();complete(f);const round=f.state.round;f.send(a,'leave',{},40000);
  f.peers[0]=peer(c,40100);f.tick(40100);
- assert.equal(f.state.phase,'countdown');assert.equal(f.state.round,round+1);assert.equal(f.state.remaining,30);
+ assert.equal(f.state.phase,'countdown');assert.equal(f.state.round,round+1);assert.equal(f.state.goal,null);
  assert.deepEqual(f.state.members.map(m=>m.id),[b,c]);assert.ok(f.state.members.every(m=>m.role===null));
 });
 test('an explicit inactive profile releases its slot without waiting for the stale-device timeout',()=>{
@@ -131,6 +160,6 @@ test('both timeout retry buttons start just one fresh mission with the same two 
  f.hit('late',end+1);assert.equal(f.state.remaining,29);
  for(const p of f.peers)p.command={seq:f.state.acks[p.stream].seq+1,epoch:f.state.epoch,round:1,name:'restart',body:{round:1}};
  f.tick(end+2);assert.equal(f.state.round,2);assert.equal(f.state.phase,'countdown');
- assert.deepEqual(f.state.members.map(m=>m.id),[a,b]);assert.equal(f.state.remaining,30);assert.equal(f.state.result,null);
+ assert.deepEqual(f.state.members.map(m=>m.id),[a,b]);assert.equal(f.state.goal,null);assert.equal(f.state.result,null);
  f.tick(end+5002);f.ready();assert.equal(f.state.deadline-f.state.startedAt,90000);
 });
