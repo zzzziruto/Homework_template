@@ -6,7 +6,10 @@ function fixture(){
  let state=createSession('tracks',0),now=0;
  const tick=at=>{now=at;peers.forEach(p=>p.observedAt=now);state=stepSession(state,peers,now,()=>0)||state;};
  const send=(i,name,body)=>{const p=peers[i];p.command={seq:(state.acks[p.stream]?.seq||0)+1,epoch:state.epoch,round:state.round,name,body};tick(now+10);};
- tick(0);tick(5000);send(0,'ready',{epoch:state.epoch,round:state.round});return {peers,send,get state(){return state;}};
+ tick(0);tick(5000);send(0,'ready',{epoch:state.epoch,round:state.round});
+ // These playlist editing cases start with Bad Romance selected on both decks.
+ send(1,'controls',{patch:{padL:1}});
+ return {peers,send,get state(){return state;}};
 }
 test('track metadata is bounded to four unique local or content-addressed MP3 tracks',()=>{
  const upload={id:'file-'+'a'.repeat(64),title:'My song',artist:'Artist',bpm:120,duration:200,size:1000};

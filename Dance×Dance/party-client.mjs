@@ -1,4 +1,4 @@
-import {PROTOCOL,ROUND_GOALS,createSession,stepSession,viewSession} from './session.mjs?v=20261130-live-color1';
+import {PROTOCOL,ROUND_GOALS,createSession,stepSession,viewSession} from './session.mjs?v=20261130-firstcue';
 const unique=()=>crypto.randomUUID();
 const clone=value=>JSON.parse(JSON.stringify(value));
 export const HOST_LEASE_MS=5000;
@@ -104,7 +104,7 @@ export class PartyClient{
  publishState(force=false){
   if(!this.isAuthority||!this.hostState||this.destroyed||this.leaving)return;
   const s=this.hostState,now=Date.now();
-  const key=JSON.stringify([this.stream,s.epoch,s.round,s.phase,s.goal,s.remaining,s.movementStep,s.cue,s.deadline,s.result,s.dancerMove,s.members.map(m=>[m.id,m.role])]);
+  const key=JSON.stringify([this.stream,s.epoch,s.round,s.phase,s.goal,s.openingTrack,s.remaining,s.movementStep,s.cue,s.deadline,s.result,s.dancerMove,s.members.map(m=>[m.id,m.role])]);
   if(!force&&key===this.lastBroadcastKey&&now-this.lastBroadcastAt<1000)return;
   this.lastBroadcastKey=key;this.lastBroadcastAt=now;
   this.party.emit(STATE_EVENT,{authority:this.stream,snapshot:clone(s)});

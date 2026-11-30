@@ -3,12 +3,15 @@ import assert from 'node:assert/strict';
 import {PROTOCOL,createSession,stepSession,viewSession} from '../session.mjs';
 const a='a'.repeat(36),b='b'.repeat(36),c='c'.repeat(36),d='d'.repeat(36);
 const peer=(id,at=0,kind='mobile',stream=id)=>({protocol:PROTOCOL,id,stream,kind,active:true,joinedAt:at,ping:at,observedAt:at,command:null});
-function fixture(random=()=>0){let s=createSession('test-epoch',0);const peers=[peer(a),peer(b)];let time=0;
+function fixture(random=()=>0,playlist){let s=createSession('test-epoch',0,playlist);const peers=[peer(a),peer(b)];let time=0;
  const tick=(at=time)=>{time=at;for(const p of peers)p.observedAt=at;const n=stepSession(s,peers,at,random);if(n)s=n;return s;};
  const send=(id,name,body={},at=time)=>{const p=peers.find(p=>p.id===id);p.command={seq:(s.acks[p.stream]?.seq||0)+1,epoch:s.epoch,round:s.round,name,body};return tick(at);};
  const context=()=>({epoch:s.epoch,round:s.round});
  const ready=(at=time)=>send(a,'ready',context(),at);
- const move=(kind,at=time)=>send(b,'move',{...context(),kind,serial:(s.dancerMove?.serial||0)+1},at);
+ const move=(kind,at=time)=>{
+  send(b,'move',{...context(),kind,serial:(s.dancerMove?.serial||0)+1},at);
+  return send(a,'cueSeen',{...context(),cue:s.cue},at);
+ };
  const hit=(event,at=time,patch={})=>send(a,'gesture',{...context(),cue:s.cue,kind:s.dancerMove?.kind,event,...patch},at);
  return {peers,tick,send,ready,move,hit,get state(){return s;}};
 }
@@ -24,7 +27,7 @@ test('each fifth of the random range selects its shared goal at play start',()=>
  const goals=[30,35,40,45,50];
  for(const [index,goal] of goals.entries()){
   for(const offset of [0,.9999]){
-   const draws=[0,(index+offset)/goals.length]; // Role assignment, then mission goal.
+   const draws=[0,(index+offset)/goals.length,.25]; // Role assignment, then mission goal.
    const f=fixture(()=>{assert.ok(draws.length);return draws.shift();});
    f.tick();f.tick(5000);assert.equal(f.state.goal,null);
    f.ready();f.ready();assert.equal(draws.length,0);
@@ -39,14 +42,40 @@ test('each fifth of the random range selects its shared goal at play start',()=>
   }
  }
 });
+test('the opening draw covers exactly the configured pads, including uploaded tracks',()=>{
+ const defaults=createSession('preset').playlist;
+ const upload={id:'file-'+'c'.repeat(64),title:'Custom song',artist:'Artist',bpm:128,duration:200,size:5000};
+ for(const playlist of [[upload],[defaults[2],upload],defaults,[upload,...defaults]]){
+  for(const [pad,track] of playlist.entries()){
+   for(const offset of [0,.9999]){
+    const draws=[0,.5,(pad+offset)/playlist.length];
+    const f=fixture(()=>{assert.ok(draws.length);return draws.shift();},playlist);
+    f.tick();f.tick(5000);f.ready();f.ready();f.tick(150000);
+    assert.equal(f.state.openingTrack,track.id);assert.equal(f.state.controls.trackL,track.id);
+    assert.equal(f.state.controls.padL,pad);assert.equal(f.state.controls.playingL,true);
+    assert.equal(f.state.controls.playingR,false);assert.equal(f.state.deadline,null);
+    f.move('volume');const deadline=f.state.deadline;
+    f.move('tempo',151000);assert.equal(f.state.deadline,deadline);
+    assert.equal(f.state.openingTrack,track.id);assert.equal(draws.length,0);
+   }
+  }
+ }
+});
+test('an empty playlist starts silent and still accepts a first move',()=>{
+ const draws=[0,.5],f=fixture(()=>{assert.ok(draws.length);return draws.shift();},[]);
+ f.tick();f.tick(5000);f.ready();
+ assert.equal(f.state.openingTrack,null);assert.equal(f.state.controls.playingL,false);
+ assert.equal(f.state.controls.playingR,false);assert.equal(f.state.deadline,null);
+ f.move('volume');assert.equal(f.state.deadline-f.state.startedAt,90000);
+});
 test('a timeout retry draws again once the new round starts',()=>{
- const draws=[0,.45,0,.85];
+ const draws=[0,.45,0,0,.85,.99];
  const f=fixture(()=>draws.shift());
  f.tick();f.tick(5000);f.ready();assert.equal(f.state.remaining,40);
- f.tick(95000);assert.equal(f.state.result,'timeout');
+ assert.equal(f.state.openingTrack,'let-me-love-you');f.move('volume');f.tick(95000);assert.equal(f.state.result,'timeout');
  f.send(b,'restart',{round:f.state.round});
  f.tick(100000);f.ready();f.ready();
- assert.equal(f.state.goal,50);assert.equal(f.state.remaining,50);
+ assert.equal(f.state.goal,50);assert.equal(f.state.remaining,50);assert.equal(f.state.openingTrack,'lush-life');f.move('tempo');
  assert.equal(f.state.deadline-f.state.startedAt,90000);assert.equal(draws.length,0);
 });
 test('only fresh dancer movement in the active round changes the shared display color',()=>{
@@ -102,7 +131,7 @@ test('a missing phone cancels countdown and an expired phone frees its slot',()=
  f.peers.push(peer(c,61000));f.tick(61000);assert.deepEqual(f.state.members.map(m=>m.id),[a,c]);assert.equal(f.state.phase,'countdown');
 });
 test('commands from a previous round cannot change a new round',()=>{
- const f=fixture();f.tick();f.tick(5000);f.ready();f.move('scratch');f.peers[0].command={seq:2,epoch:'test-epoch',round:0,name:'gesture',body:{event:'old'}};f.tick(5300);
+ const f=fixture();f.tick();f.tick(5000);f.ready();f.move('scratch');f.peers[0].command={seq:f.state.acks[a].seq+1,epoch:'test-epoch',round:0,name:'gesture',body:{event:'old'}};f.tick(5300);
  assert.equal(f.state.remaining,30);assert.match(f.state.acks[a].error,/새 라운드/);
 });
 test('a new host can advance a late clock without assigning two identical roles',()=>{
@@ -143,9 +172,11 @@ test('only a live pair and the ready dancer can start one deadline; expiry wins 
  assert.equal(f.state.phase,'preparing');assert.equal(f.state.deadline,null);
  f.send(b,'ready',{epoch:f.state.epoch,round:1});assert.equal(f.state.deadline,null);
  f.peers[1].visible=false;f.ready();assert.equal(f.state.deadline,null);
- f.peers[1].visible=true;f.ready();const deadline=f.state.deadline;
- assert.equal(deadline,185000);f.ready(96000);assert.equal(f.state.deadline,deadline);
- f.hit('early');assert.equal(f.state.remaining,30);
+ f.peers[1].visible=true;f.ready();assert.equal(f.state.deadline,null);
+ f.send(b,'move',{epoch:f.state.epoch,round:1,kind:'volume',serial:1});f.tick(95500);assert.equal(f.state.deadline,null);
+ f.send(a,'cueSeen',{epoch:f.state.epoch,round:1,cue:f.state.cue});const deadline=f.state.deadline;
+ assert.equal(deadline,185500);f.ready(96000);assert.equal(f.state.deadline,deadline);
+ f.hit('wrong-volume',96000,{kind:'tempo'});assert.equal(f.state.remaining,30);
  f.move('scratch');f.hit('correct');assert.equal(f.state.remaining,29);
  const old=f.state.cue;f.move('scratch');assert.equal(f.state.cue,old);
  f.move('tempo');f.hit('wrong',96000,{kind:'scratch'});f.move('scratch');f.hit('stale',96000,{cue:old});
@@ -161,7 +192,7 @@ test('a simultaneous new DJ direction supersedes an old dancer command regardles
 });
 
 test('a sleeping participant keeps its slot and deadline throughout an active mission',()=>{
- const f=fixture();f.tick();f.tick(5000);f.ready();const end=f.state.deadline;
+ const f=fixture();f.tick();f.tick(5000);f.ready();f.move('scratch');const end=f.state.deadline;
  f.peers.pop();f.tick(end-500);assert.equal(f.state.members.length,2);
  f.peers.push(peer(b,end-300,'mobile',d));f.tick(end-300);
  assert.equal(f.state.phase,'playing');assert.equal(f.state.deadline,end);
@@ -176,5 +207,5 @@ test('both timeout retry buttons start just one fresh mission with the same two 
  for(const p of f.peers)p.command={seq:f.state.acks[p.stream].seq+1,epoch:f.state.epoch,round:1,name:'restart',body:{round:1}};
  f.tick(end+2);assert.equal(f.state.round,2);assert.equal(f.state.phase,'countdown');
  assert.deepEqual(f.state.members.map(m=>m.id),[a,b]);assert.equal(f.state.goal,null);assert.equal(f.state.result,null);
- f.tick(end+5002);f.ready();assert.equal(f.state.deadline-f.state.startedAt,90000);
+ f.tick(end+5002);f.ready();assert.equal(f.state.deadline,null);f.move('volume');assert.equal(f.state.deadline-f.state.startedAt,90000);
 });

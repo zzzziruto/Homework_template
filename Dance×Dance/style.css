@@ -820,3 +820,12 @@ dialog.track-settings {
 .prepare { display: grid; place-items: center; text-align: center; padding: 24px; }
 .prepare h1 { color: var(--cyan); }
 .prepare p { line-height: 1.6; }
+
+.guide-play { animation: guide-play 1.45s ease-in-out infinite; }
+.guide-wheel { animation: guide-wheel 1.65s ease-in-out 2; }
+@keyframes guide-play { 50% { box-shadow: 0 0 0 3px #ceff60, 0 0 14px 5px #ceff60; } }
+@keyframes guide-wheel { 50% { box-shadow: 0 0 0 3px #ceff60, 0 0 16px 4px #ceff60; } }
+@media (prefers-reduced-motion: reduce) {
+  .guide-play { animation: none; outline: 3px solid #ceff60; }
+  .guide-wheel { animation: none; }
+}
