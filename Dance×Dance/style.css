@@ -162,7 +162,8 @@ button:focus-visible,
   filter: drop-shadow(1px 0 #fff) drop-shadow(-1px 0 #fff) drop-shadow(0 1px #fff) drop-shadow(0 -1px #fff);
 }
 .result.on-black .result-actions button { box-shadow: 0 0 0 1px #fff; }
-.result.on-black #exit-result { text-shadow: 1px 0 #fff, -1px 0 #fff, 0 1px #fff, 0 -1px #fff; }
+.result.on-black[data-outcome="timeout"] #exit-result { color: #fff; }
+.result.on-black[data-outcome="success"] #exit-result { text-shadow: 1px 0 #fff, -1px 0 #fff, 0 1px #fff, 0 -1px #fff; }
 #retry-round:disabled { opacity: .48; }
 .topbar {
   position: fixed;
