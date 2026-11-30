@@ -1,4 +1,4 @@
-import {PROTOCOL,ROUND_GOALS,createSession,stepSession,viewSession} from './session.mjs?v=20261130-opening1';
+import {PROTOCOL,ROUND_GOALS,createSession,stepSession,viewSession} from './session.mjs?v=20261130-live-color1';
 const unique=()=>crypto.randomUUID();
 const clone=value=>JSON.parse(JSON.stringify(value));
 export const HOST_LEASE_MS=5000;
@@ -29,7 +29,7 @@ export function roomForLocation(location){
 export class PartyClient{
  constructor({party=globalThis.p5party,device,mobile,visible=true,room=roomForLocation(location),playlist,onState=()=>{},onStatus=()=>{},onFull=()=>{},onError=error=>console.error(error)}){
   Object.assign(this,{party,device,mobile,visible,room,onState,onStatus,onFull,onError});
-  this.initialPlaylist=playlist;this.availableTracks=[];
+  this.initialPlaylist=playlist;
   this.started=false;this.ready=false;this.active=true;this.me=null;this.shared=null;this.hostState=null;this.wasHost=false;this.peers=new Map();
   this.destroyed=false;this.leaving=false;this.isAuthority=false;
   this.seq=0;this.queue=[];this.current=null;this.stream=unique();this.offset=0;this.clockSynced=false;this.lastSnapshotAt=0;this.lastRevision=-1;this.lastEpoch=null;this.status=null;
@@ -89,7 +89,7 @@ export class PartyClient{
   if(!this.ready||this.leaving||this.destroyed)return;
   this.active=true;this.stream=unique();this.seq=0;this.rejectQueue('연결을 다시 시작했어요.');this.lastFull=false;
   this.admissionDeadline=Date.now()+2000;
-  this.profile={protocol:PROTOCOL,id:this.device,stream:this.stream,kind:this.mobile?'mobile':'observer',active:true,visible:this.visible,joinedAt:Date.now(),ping:0,command:null,availableTracks:this.availableTracks};
+  this.profile={protocol:PROTOCOL,id:this.device,stream:this.stream,kind:this.mobile?'mobile':'observer',active:true,visible:this.visible,joinedAt:Date.now(),ping:0,command:null};
   this.pulse();
  }
  pulse(){if(!this.me||this.destroyed)return;this.profile.ping=Date.now();this.me.profile=clone(this.profile);}
@@ -99,17 +99,12 @@ export class PartyClient{
   this.profile.movement={epoch,round,step};
   this.pulse();
  }
- setAvailableTracks(ids){
-  this.availableTracks=ids;
-  if(!this.profile||!this.active)return;
-  this.profile.availableTracks=ids;this.pulse();
- }
  setVisibility(visible){this.visible=visible;if(this.profile){this.profile.visible=visible;this.pulse();}if(visible){this.tick();this.syncClock();}}
  syncClock(){if(this.ready&&!this.leaving&&!this.destroyed)this.party.emit('clock-ping',{stream:this.stream,sentAt:Date.now()});}
  publishState(force=false){
   if(!this.isAuthority||!this.hostState||this.destroyed||this.leaving)return;
   const s=this.hostState,now=Date.now();
-  const key=JSON.stringify([this.stream,s.epoch,s.round,s.phase,s.goal,s.openingTrack,s.remaining,s.movementStep,s.cue,s.deadline,s.result,s.dancerMove,s.members.map(m=>[m.id,m.role])]);
+  const key=JSON.stringify([this.stream,s.epoch,s.round,s.phase,s.goal,s.remaining,s.movementStep,s.cue,s.deadline,s.result,s.dancerMove,s.members.map(m=>[m.id,m.role])]);
   if(!force&&key===this.lastBroadcastKey&&now-this.lastBroadcastAt<1000)return;
   this.lastBroadcastKey=key;this.lastBroadcastAt=now;
   this.party.emit(STATE_EVENT,{authority:this.stream,snapshot:clone(s)});

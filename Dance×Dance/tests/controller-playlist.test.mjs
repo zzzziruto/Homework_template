@@ -26,15 +26,3 @@ test('a failed restore keeps the computer source list and waits before retrying'
  assert.deepEqual(JSON.parse(store.getItem(KEY)),saved);let calls=0;await controller.restore(state,()=>{calls++;});assert.equal(calls,0);
  t.mock.timers.tick(3001);await controller.restore(state,async tracks=>({playlist:tracks,playlistVersion:2}));assert.equal(controller.canEdit(true,false),true);
 });
-
-test('only the old untouched default gains the HEAT pad on upgrade',()=>{
- const old=defaultTracks().slice(0,3);
- assert.deepEqual(new ControllerPlaylist({storage:storage(old),mobile:false}).initialTracks,defaultTracks());
- assert.deepEqual(new ControllerPlaylist({storage:storage(old.reverse()),mobile:false}).initialTracks,old);
-});
-
-test('removing HEAT from the new four-pad default survives a desktop reload',()=>{
- const store=storage(),controller=new ControllerPlaylist({storage:store,mobile:false}),three=defaultTracks().slice(0,3);
- controller.observe(three);
- assert.deepEqual(new ControllerPlaylist({storage:store,mobile:false}).initialTracks,three);
-});

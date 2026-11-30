@@ -1,4 +1,4 @@
-import {MAX_FILE_BYTES,validateTracks} from './tracks.mjs?v=20261130-opening1';
+import {MAX_FILE_BYTES,validateTracks} from './tracks.mjs?v=20261129-transfer1';
 import {fileId} from './track-files.mjs?v=20261129-transfer1';
 import {PeerFileLink,FILE_CHUNK_BYTES as CHUNK} from './peer-file-link.mjs?v=20261129-transfer1';
 import {FileRelay} from './file-relay.mjs?v=20261129-transfer1';

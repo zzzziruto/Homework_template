@@ -29,6 +29,7 @@ export class DJAudio {
   if(this.ready)return resume;
   if(this.loading)return Promise.all([resume,this.loading]).then(()=>{});
   this.loading=(async()=>{
+   await resume;
    this.checkOpen();
    if(!this.context.audioWorklet)throw new Error('스크래치 기능을 위해 최신 Safari 또는 Chrome에서 열어주세요.');
    if(!this.node){
@@ -59,7 +60,7 @@ export class DJAudio {
    this.checkOpen();
    this.ready=true;this.volumes.forEach((v,i)=>this.volume(i,v));this.tempos.forEach((v,i)=>this.tempo(i,v));
   })().catch(error=>{this.elements.forEach(a=>a.pause());this.gains.forEach(g=>g.gain.value=0);throw error;}).finally(()=>{this.loading=null;});
-  return Promise.all([resume,this.loading]).then(()=>{});
+  return this.loading;
  }
  selectTrack(i,track){
   if(this.tracks[i]?.id===track?.id)return;
@@ -99,7 +100,7 @@ export class DJAudio {
   })().finally(()=>{if(this.deckLoads[i]===task)this.deckLoads[i]=null;});
   this.deckLoads[i]=task;return task.promise;
  }
- async play(i,position){
+ async play(i){
   this.checkOpen();if(!this.ready)throw new Error('먼저 소리를 켜주세요.');
   const operation=++this.operations[i];this.intent[i]=true;await resumePlaybackContext(this.context);
   if(operation!==this.operations[i]||!this.intent[i]||this.scratching[i])return;
@@ -108,7 +109,6 @@ export class DJAudio {
   // after loading, and recheck cancellation before creating the audible source.
   if(this.context.state&&this.context.state!=='running')await resumePlaybackContext(this.context);
   if(operation!==this.operations[i]||!this.intent[i]||this.disposed)return;
-  if(Number.isFinite(position))this.elements[i].currentTime=position;
   await this.elements[i].play();if(!this.intent[i]||this.disposed)this.elements[i].pause();
  }
  pause(i){this.operations[i]++;this.intent[i]=false;this.elements[i].pause();}
