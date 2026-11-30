@@ -18,6 +18,7 @@ function context(client){
 async function startMission(dancer,dj,advance){
  const ready=dancer.request('ready',context(dancer));advance(300);await ready;
  const cue=dj.request('move',{...context(dj),kind:'scratch',serial:1});advance(300);await cue;
+ const seen=dancer.request('cueSeen',context(dancer));advance(300);await seen;
 }
 const device='a'.repeat(36);
 test('leaving removes participation, disconnects once, and prevents later traffic or automatic rejoining',async()=>{

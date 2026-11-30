@@ -820,3 +820,18 @@ dialog.track-settings {
 .prepare { display: grid; place-items: center; text-align: center; padding: 24px; }
 .prepare h1 { color: var(--cyan); }
 .prepare p { line-height: 1.6; }
+
+.dj-number { grid-template-rows: auto auto; align-content: center; gap: 2%; }
+.dj-count-label { font: 700 clamp(5px, .8vw, 13px)/1.1 Arial, sans-serif; letter-spacing: 0; }
+#dj-number { line-height: .95; background-color: var(--beat); }
+.guide-play { animation: guide-play 1.45s ease-in-out infinite; }
+.guide-wheel { animation: guide-wheel 1.65s ease-in-out 2; }
+@keyframes guide-play { 50% { box-shadow: 0 0 0 3px #ceff60, 0 0 14px 5px #ceff60; } }
+@keyframes guide-wheel { 50% { box-shadow: 0 0 0 3px #ceff60, 0 0 16px 4px #ceff60; } }
+@media (prefers-reduced-motion: reduce) {
+  .guide-play { animation: none; outline: 3px solid #ceff60; }
+  .guide-wheel { animation: none; }
+}
+#mobile-links { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+#mobile-links .share-link { flex: 1 1 220px; min-width: 0; }
+#mobile-links img { width: 140px; height: 140px; image-rendering: pixelated; }

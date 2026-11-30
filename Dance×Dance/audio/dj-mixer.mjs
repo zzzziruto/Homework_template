@@ -1,8 +1,8 @@
-import {DJAudio} from './audio-engine.mjs?v=20261129-transfer1';
+import {DJAudio} from './audio-engine.mjs?v=20261130-opening1';
 import {DeckSettings} from './deck-settings.mjs?v=20261129-transfer1';
 import {tempoFromPosition} from './scratch-core.mjs?v=20261129-transfer1';
 
-// Only the local DJ's gestures may start sound. Network state never starts media.
+// Only the active DJ owns playback.
 export class DJMixer {
  constructor(elements,{engine=new DJAudio(elements),canPlay=()=>true,onEnded=()=>{}}={}){
   this.engine=engine;this.elements=elements;this.canPlay=canPlay;this.settings=[new DeckSettings(),new DeckSettings()];
@@ -43,7 +43,7 @@ export class DJMixer {
   return this.engine.unlock();
  }
  async prepareDeck(i){await this.prepare();return this.engine.loadDeck(i);}
- async play(i){
+ async play(i,position){
   if(!this.active()||!this.settings[i].track)return;
   const generation=this.generation,ticket=++this.tickets[i];this.desired[i]=true;
   try{
@@ -51,7 +51,7 @@ export class DJMixer {
    if(generation!==this.generation||ticket!==this.tickets[i]||!this.desired[i]||!this.active())return;
    if(this.elements[i].ended)this.elements[i].currentTime=0;
    this.engine.tempo(i,this.settings[i].tempo);
-   await this.engine.play(i);
+   await this.engine.play(i,position);
   }catch(error){
    if(generation===this.generation&&ticket===this.tickets[i]&&this.desired[i]&&this.active()){this.pause(i);throw error;}
   }

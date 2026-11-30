@@ -1,10 +1,17 @@
-import {defaultTracks,validateTracks} from './tracks.mjs?v=20261129-transfer1';
-const KEY='dance-track-list-v1';
+import {defaultTracks,validateTracks} from './tracks.mjs?v=20261130-opening1';
+const KEY='dance-track-list-v2';
+const LEGACY_KEY='dance-track-list-v1';
 export class ControllerPlaylist {
  constructor({storage,mobile}){
   Object.assign(this,{storage,mobile});let saved=null;
-  if(!mobile)try{const raw=storage.getItem(KEY);if(raw!==null)saved=validateTracks(JSON.parse(raw));}catch{}
-  this.initialTracks=saved??defaultTracks();this.pending=saved;this.restoring=false;this.retryAfter=0;
+  const defaults=defaultTracks();
+  if(!mobile)try{
+   const current=storage.getItem(KEY),raw=current??storage.getItem(LEGACY_KEY);
+   if(raw!==null)saved=validateTracks(JSON.parse(raw));
+   // Only upgrade the three-pad preset when importing an older installation.
+   if(current===null&&saved?.length===3&&saved.every((track,i)=>track.id===defaults[i].id))saved=defaults;
+  }catch{}
+  this.initialTracks=saved??defaults;this.pending=saved;this.restoring=false;this.retryAfter=0;
  }
  observe(tracks){
   if(this.mobile||this.pending!==null)return;

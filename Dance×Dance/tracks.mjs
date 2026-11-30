@@ -4,7 +4,8 @@ const music=name=>new URL('./music/'+name,import.meta.url).href;
 export const BUILTIN_TRACKS=Object.freeze([
  Object.freeze({id:'let-me-love-you',title:'Let Me Love You',artist:'DJ Snake, Justin Bieber',bpm:100,duration:205.9755,src:music('Let Me Love You (feat. Justin Bieber)_DJ Snake_Encore.mp3')}),
  Object.freeze({id:'bad-romance',title:'Bad Romance',artist:'Lady Gaga',bpm:119,duration:294.504475,src:music('Bad Romance_Lady Gaga_The Fame Monster (International Deluxe).mp3')}),
- Object.freeze({id:'lush-life',title:'Lush Life',artist:'Zara Larsson',bpm:98,duration:201.168975,src:music('Lush Life_Zara Larsson_So Good.mp3')})
+ Object.freeze({id:'lush-life',title:'Lush Life',artist:'Zara Larsson',bpm:98,duration:201.168975,src:music('Lush Life_Zara Larsson_So Good.mp3')}),
+ Object.freeze({id:'heat',title:'HEAT',artist:'Tove Lo, SG Lewis',bpm:125,duration:217.52975,src:music('HEAT_Tove Lo, SG Lewis_HEAT.mp3')})
 ]);
 export const defaultTracks=()=>BUILTIN_TRACKS.map(t=>({...t}));
 export function validateTracks(input){

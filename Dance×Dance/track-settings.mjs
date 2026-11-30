@@ -1,4 +1,4 @@
-import {MAX_TRACKS,validateTracks} from './tracks.mjs?v=20261129-transfer1';
+import {MAX_TRACKS,validateTracks} from './tracks.mjs?v=20261130-opening1';
 import {inspectMP3} from './track-files.mjs?v=20261129-transfer1';
 import {icon} from './ui-icons.mjs?v=20261129-transfer1';
 export class TrackSettings {
