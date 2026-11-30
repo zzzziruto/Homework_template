@@ -18,7 +18,7 @@ import {TrackSettings} from './track-settings.mjs?v=20261129-transfer1';
 import {icon} from './ui-icons.mjs?v=20261129-transfer1';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
-const APP_VERSION = '20261130-dancer-layout1';
+const APP_VERSION = '20261130-buttons1';
 const movementPulse = new MovementPulse();
 let dancerColor = 0;
 const countdownDisplay=new CountdownDisplay();
@@ -145,9 +145,10 @@ function renderResult(){
     const previous=$('.screen:not(.hidden)');
     let background=getComputedStyle(previous||document.body).backgroundColor;
     if(background==='rgba(0, 0, 0, 0)')background=getComputedStyle(document.body).backgroundColor;
-    result.style.backgroundColor=background;
+    result.style.setProperty('--result-bg',background);
     result.classList.toggle('on-black',background==='rgb(0, 0, 0)');
   }
+  result.dataset.role=state.role;
   result.dataset.outcome=state.result;
   $('#retry-round').disabled=retryPending||!online||state.online<2;
   screen('result');

@@ -126,11 +126,14 @@ button:focus-visible,
   color: #000;
 }
 .result {
+  --button-ink: #000;
+  background-color: var(--result-bg);
   display: grid;
   place-items: center;
   isolation: isolate;
   color: #000;
 }
+.result[data-role="dj"] { --button-ink: #fff; }
 .result h1 { position: relative; margin: 0; line-height: 0; }
 .result h1:focus { outline: none; }
 .result h1 img { display: block; height: min(16vw, 22svh, 148px); width: auto; }
@@ -151,19 +154,16 @@ button:focus-visible,
   min-width: clamp(92px, 23vw, 146px);
   min-height: 46px;
   background: transparent;
-  border: 2px solid #000;
+  border: 2px solid var(--button-ink);
   border-radius: 12px;
-  color: #000;
+  color: var(--button-ink);
   font-weight: 700;
 }
-#retry-round { background: #000; color: #ff00ff; }
-/* Keep the black artwork and transparent exit legible on the DJ's black stage. */
+#retry-round { background: var(--button-ink); color: var(--result-bg); }
+/* Keep the black title legible on a black stage. */
 .result.on-black h1 img {
   filter: drop-shadow(1px 0 #fff) drop-shadow(-1px 0 #fff) drop-shadow(0 1px #fff) drop-shadow(0 -1px #fff);
 }
-.result.on-black .result-actions button { box-shadow: 0 0 0 1px #fff; }
-.result.on-black[data-outcome="timeout"] #exit-result { color: #fff; }
-.result.on-black[data-outcome="success"] #exit-result { text-shadow: 1px 0 #fff, -1px 0 #fff, 0 1px #fff, 0 -1px #fff; }
 #retry-round:disabled { opacity: .48; }
 .topbar {
   position: fixed;
