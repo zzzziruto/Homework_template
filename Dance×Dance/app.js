@@ -19,7 +19,7 @@ import {TrackSettings} from './track-settings.mjs?v=20261129-transfer1';
 import {icon} from './ui-icons.mjs?v=20261129-transfer1';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
-const APP_VERSION = '20261130-firstcue';
+const APP_VERSION = '20261201-confetti';
 const movementPulse = new MovementPulse();
 let movementStep = 0;
 const countdownDisplay=new CountdownDisplay();
@@ -582,25 +582,30 @@ async function leaveSession(){
 $('#leave').addEventListener('click',leaveSession);
 $('#exit-result').addEventListener('click',leaveSession);
 
-const canvas=$('#confetti'),ctx=canvas.getContext('2d');let confettiFrame=0;
-function sizeCanvas(){canvas.width=innerWidth*devicePixelRatio;canvas.height=innerHeight*devicePixelRatio;ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);}
-window.addEventListener('resize',sizeCanvas);sizeCanvas();
-function clearConfetti(){cancelAnimationFrame(confettiFrame);ctx.clearRect(0,0,innerWidth,innerHeight);}
-function confetti(){
-  clearConfetti();const start=performance.now(),colors=['#ff00ef','#00e5e9','#ceff60','#ff7845','#ff98da','#ffff45','#a43dba'];
-  const reduced=matchMedia('(prefers-reduced-motion:reduce)').matches;
-  const pieces=Array.from({length:reduced?50:280},()=>({x:Math.random()*innerWidth,y:Math.random()*innerHeight,dx:Math.random()*2-1,dy:1.2+Math.random()*2.6,angle:Math.random()*6.28,spin:Math.random()*.12-.06,w:5+Math.random()*7,h:6+Math.random()*9,color:colors[Math.floor(Math.random()*colors.length)]}));
-  let previous=start;
-  function frame(now){
-    const dt=Math.min(2,(now-previous)/16.67);previous=now;ctx.clearRect(0,0,innerWidth,innerHeight);
-    for(const p of pieces){
-      if(!reduced){p.x+=p.dx*dt;p.y+=p.dy*dt;p.angle+=p.spin*dt;}
-      ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.angle);ctx.fillStyle=p.color;ctx.fillRect(-p.w/2,-p.h/2,p.w,p.h);ctx.fillStyle='#ffffff70';ctx.fillRect(-p.w/2,-p.h/2,p.w,1.5);ctx.restore();
-      if(p.y>innerHeight+20)p.y=-20;
-    }
-    if(!reduced)confettiFrame=requestAnimationFrame(frame);
+const confettiLayer = $('#confetti');
+const confettiColors = ['#ff00ef', '#00e5e9', '#ceff60', '#ff7845', '#ff98da', '#ffff45', '#a43dba'];
+
+function clearConfetti() {
+  confettiLayer.replaceChildren();
+}
+
+function confetti() {
+  const pieces = document.createDocumentFragment();
+  for (let i = 0; i < 96; i++) {
+    const piece = document.createElement('span');
+    const seconds = 3 + Math.random() * 3;
+    piece.style.left = Math.random() * 100 + '%';
+    piece.style.width = 5 + Math.random() * 6 + 'px';
+    piece.style.height = 5 + Math.random() * 8 + 'px';
+    piece.style.backgroundColor = confettiColors[i % confettiColors.length];
+    piece.style.setProperty('--duration', seconds + 's');
+    // Start partway through each fall so the celebration fills the first frame.
+    piece.style.setProperty('--delay', -Math.random() * seconds + 's');
+    piece.style.setProperty('--drift', (Math.random() - .5) * 90 + 'px');
+    piece.style.setProperty('--spin', (Math.random() - .5) * 2 + 'turn');
+    pieces.append(piece);
   }
-  confettiFrame=requestAnimationFrame(frame);
+  confettiLayer.replaceChildren(pieces);
 }
 function info(){
   const link=new URL('.',location.href);link.search='';link.searchParams.set('v',APP_VERSION);link.hash='';
