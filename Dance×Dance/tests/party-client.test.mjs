@@ -136,6 +136,8 @@ test('DJ counter follows classified dancer gestures when shared snapshot updates
   host.hostState.members.forEach(m=>{m.role=m.id===host.device?'dancer':'dj';});host.hostState.revision++;advance(100);
   await startMission(host,dj,advance);
   assert.ok(views.every(v=>v.goal===50&&v.remaining===50));
+  host.publishMovement(host.hostState.epoch,host.hostState.round,1);advance(200);
+  assert.ok(views.every(v=>v.color==='#ceff60'&&v.remaining===50));
   const shake=host.request('gesture',{...context(host),event:'physical-gesture'});advance(400);await shake;
   assert.equal(views[clients.indexOf(host)].remaining,49);
   assert.equal(views[clients.indexOf(dj)].remaining,49,'DJ must receive the same authoritative count');

@@ -49,6 +49,21 @@ test('a timeout retry draws again once the new round starts',()=>{
  assert.equal(f.state.goal,50);assert.equal(f.state.remaining,50);
  assert.equal(f.state.deadline-f.state.startedAt,90000);assert.equal(draws.length,0);
 });
+test('only fresh dancer movement in the active round changes the shared display color',()=>{
+ const f=fixture();f.tick();f.tick(5000);f.ready();
+ const [dancer,dj]=f.peers;
+ const movement={epoch:f.state.epoch,round:f.state.round,step:2};
+ dj.movement=movement;f.tick();assert.equal(f.state.movementStep,0);
+ dancer.movement=movement;f.tick();
+ for(const id of [a,b])assert.equal(viewSession(f.state,id).color,'#00e5e9');
+ assert.equal(f.state.remaining,30);
+ dancer.movement={...movement,step:1};f.move('scratch');f.hit('correct');
+ assert.equal(f.state.remaining,29);assert.equal(f.state.movementStep,2);
+ const end=f.state.deadline;f.tick(end);
+ dancer.movement={...movement,step:4};f.tick(end+1);assert.equal(f.state.movementStep,2);
+ f.send(b,'restart',{round:f.state.round});f.tick(end+5001);f.ready();f.tick(end+5100);
+ assert.equal(f.state.movementStep,0);assert.equal(viewSession(f.state,b).color,'#ff00ff');
+});
 test('a third device cannot replace active players and a second tab does not count as a phone',()=>{
  const f=fixture();f.tick();f.peers.push(peer(c,1),peer(a,2,'mobile',d));f.tick(2);
  assert.deepEqual(f.state.members.map(m=>m.id),[a,b]);assert.equal(f.state.members.find(m=>m.id===a).stream,d);

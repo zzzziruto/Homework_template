@@ -2,7 +2,7 @@ import {MOVE_KINDS} from './moves.mjs?v=20261129-moves1';
 import {COUNTDOWN_MS} from './countdown.mjs?v=20261129-countdown1';
 // Pure session rules. Only the p5.party host publishes the returned state.
 import {defaultTracks,reconcileTracks,validateTracks} from './tracks.mjs?v=20261129-transfer1';
-export const PROTOCOL=12;
+export const PROTOCOL=13;
 export const ROUND_GOALS=Object.freeze([30,35,40,45,50]);
 export const PLAY_MS=90000;
 export const COLORS=['#ff00ff','#ceff60','#00e5e9','#ff98da','#ff7845'];
@@ -11,9 +11,9 @@ const validId=value=>typeof value==='string'&&/^[a-f0-9-]{16,64}$/.test(value);
 export function initialControls(){return {angleL:0,angleR:0,tempoL:.5,tempoR:.5,volumeL:.8,volumeR:.3,padL:1,padR:1,trackL:'bad-romance',trackR:'bad-romance',pressedL:null,pressedR:null,playingL:false,playingR:false,eqHiL:0,eqMidL:0,eqLowL:0,eqHiR:0,eqMidR:0,eqLowR:0};}
 export function createSession(epoch,now=Date.now(),tracks=defaultTracks()){
  const playlist=validateTracks(tracks);
- return {protocol:PROTOCOL,epoch,revision:0,phase:'waiting',deadline:null,startedAt:null,finishedAt:null,goal:null,remaining:0,round:1,dancerMove:null,playlist,playlistVersion:0,controls:reconcileTracks(initialControls(),playlist),members:[],acks:{},excluded:[],events:[],result:null,cue:0,hostTime:now};
+ return {protocol:PROTOCOL,epoch,revision:0,phase:'waiting',deadline:null,startedAt:null,finishedAt:null,goal:null,remaining:0,movementStep:0,round:1,dancerMove:null,playlist,playlistVersion:0,controls:reconcileTracks(initialControls(),playlist),members:[],acks:{},excluded:[],events:[],result:null,cue:0,hostTime:now};
 }
-function begin(s,now){s.phase='countdown';s.deadline=now+COUNTDOWN_MS;s.hostTime=now;s.goal=null;s.remaining=0;s.dancerMove=null;s.controls=reconcileTracks(initialControls(),s.playlist);s.events=[];s.result=null;s.cue=0;s.startedAt=null;s.finishedAt=null;s.members.forEach(m=>m.role=null);}
+function begin(s,now){s.phase='countdown';s.deadline=now+COUNTDOWN_MS;s.hostTime=now;s.goal=null;s.remaining=0;s.movementStep=0;s.dancerMove=null;s.controls=reconcileTracks(initialControls(),s.playlist);s.events=[];s.result=null;s.cue=0;s.startedAt=null;s.finishedAt=null;s.members.forEach(m=>m.role=null);}
 function command(s,member,peer,c,now,bothPresent,random){
  if(c.epoch!==s.epoch)throw new Error('연결 정보가 바뀌었어요. 다시 시도해주세요.');
  if(c.name==='leave'){
@@ -133,6 +133,9 @@ export function stepSession(previous,profiles,now,random=Math.random){
  // Apply a simultaneous DJ cue change before evaluating any dancer report.
  for(const member of [...s.members].sort((a,b)=>Number(b.role==='dj')-Number(a.role==='dj'))){
   const p=mobile.get(member.id);if(!p||p.stream!==member.stream)continue;
+  const movement=p.movement;
+  if(s.phase==='playing'&&member.role==='dancer'&&movement?.epoch===s.epoch&&movement.round===s.round
+     &&Number.isSafeInteger(movement.step)&&movement.step>s.movementStep)s.movementStep=movement.step;
   const c=p.command;if(!c||!Number.isSafeInteger(c.seq)||c.seq<1||c.seq<=(s.acks[p.stream]?.seq||0))continue;
   let error=null;try{command(s,member,p,c,now,bothLive&&s.members.every(m=>mobile.get(m.id)?.visible!==false&&now-m.lastSeen<5000),random);}catch(e){error=e.message;}
   s.acks[p.stream]={seq:c.seq,error};
@@ -144,8 +147,7 @@ export function stepSession(previous,profiles,now,random=Math.random){
  s.revision=previous.revision+1;return s;
 }
 export function viewSession(s,id,now=Date.now()){
- const completed=s.goal===null?0:s.goal-s.remaining;
  return {result:s.result,cue:s.cue,dancerMove:s.dancerMove?copy(s.dancerMove):null,countdownMs:s.phase==='countdown'?Math.max(0,Math.min(COUNTDOWN_MS,s.deadline-s.hostTime)):null,epoch:s.epoch,phase:s.phase,deadline:s.deadline===null?null:s.deadline/1000,role:s.members.find(m=>m.id===id)?.role||null,
   admitted:s.members.some(m=>m.id===id),online:s.members.filter(m=>now-m.lastSeen<15000).length,goal:s.goal,remaining:s.remaining,round:s.round,revision:s.revision,
-  serverTime:now/1000,color:s.result==='success'?'#ffff45':COLORS[completed%COLORS.length],playlist:copy(s.playlist),playlistVersion:s.playlistVersion,controls:copy(s.controls),startedAt:s.startedAt,finishedAt:s.finishedAt};
+  serverTime:now/1000,movementStep:s.movementStep,color:COLORS[s.movementStep%COLORS.length],playlist:copy(s.playlist),playlistVersion:s.playlistVersion,controls:copy(s.controls),startedAt:s.startedAt,finishedAt:s.finishedAt};
 }
