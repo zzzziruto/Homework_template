@@ -57,6 +57,13 @@
       .project-launch .project-open { font-size: 10px; }
       #menu .project-launch:hover { background: #b0ff5b; }
       #menu .project-launch:focus-visible { outline: 2px solid #222; outline-offset: 4px; }
+      #menu .documentation-link {
+        margin: 22px -14px 0;
+        font-size: 12px;
+        line-height: 1.5;
+        text-align: center;
+        white-space: nowrap;
+      }
       /* iframe 영역: 메뉴(100px)를 뺀 나머지 화면 전체 */
       #stage {
         position: fixed;
@@ -75,7 +82,7 @@
     </style>
   </head>
   <body>
-    <div id="menu">
+    <nav id="menu" aria-label="프로젝트 목차">
       <a onclick="loadHomework('Homework1')">Homework1</a>
       <a onclick="loadHomework('Homework2')">Homework2</a>
       <a class="project-launch" href="Homework3/index.html?v=403d826a185f" target="_blank" rel="noopener noreferrer" aria-label="Homework3 중간과제 새 창에서 열기">
@@ -88,11 +95,12 @@
         <strong>Dance×Dance</strong>
         <span class="project-open">새 창 열기 ↗</span>
       </a>
-    </div>
+      <a class="documentation-link" href="ArchiveSite/index.html" target="viewer">Documentation</a>
+    </nav>
 
     <div id="stage">
       <!-- 처음 열었을 때 보여줄 과제 -->
-      <iframe id="viewer" src="Homework1/index.html"></iframe>
+      <iframe id="viewer" name="viewer" src="Homework1/index.html" title="선택한 프로젝트" allow="fullscreen"></iframe>
     </div>
 
     <script>

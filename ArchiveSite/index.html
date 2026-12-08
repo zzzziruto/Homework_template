@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="description" content="Dance × Dance — 장예지의 인터랙티브 디자인 프로젝트. 콘셉트, 실사용 영상, 피드백과 개발 과정, 앱 스크린샷을 기록합니다." />
+  <title>Dance × Dance — Project Archive</title>
+  <link rel="icon" href="assets/logo.svg" type="image/svg+xml" />
+  <link rel="preload" href="assets/fonts/heading.ttf" as="font" type="font/ttf" crossorigin />
+  <link rel="stylesheet" href="style.css" />
+  <script src="sketch.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#concept">본문으로 이동</a>
+  <header class="masthead">
+    <h1><img class="project-logo" src="assets/logo.svg" width="499" height="158" alt="Dance × Dance" fetchpriority="high" /></h1>
+  </header>
+  <main>
+    <div class="archive-layout">
+      <aside class="sidebar" aria-label="프로필과 목차">
+        <div class="profile">
+          <img class="profile-photo" src="assets/profile.png" width="122" height="144" alt="장예지 프로필 사진" />
+          <div class="profile-details">
+            <p class="profile-motto">Timeless Ageless Genderless</p>
+            <p>C552064<br />시각디자인과<br />장예지</p>
+          </div>
+        </div>
+        <nav class="contents" aria-label="프로젝트 목차">
+          <a href="#concept"># concept</a>
+          <a href="#video"># video</a>
+          <a href="#feedback_n_develop"># feedback_n_develop</a>
+          <a href="#screenshots"># screenshots</a>
+        </nav>
+        <img class="project-qr" src="assets/DanceTogether_QR.svg" width="120" height="120" alt="Dance × Dance 접속 QR코드" />
+      </aside>
+      <article class="content-panel" aria-label="Dance × Dance 작업 과정">
+        <p class="panel-tagline" lang="en">Everywhere is a potential<br />dance floor.</p>
+        <div class="reading-column">
+          <section id="concept" aria-labelledby="concept-heading">
+            <h2 id="concept-heading">CONCEPT</h2>
+            <div class="prose">
+              <!-- 사용자가 제공한 CONCEPT 원고. -->
+              <p>〈Dance×Dance〉는 늘 함께 작업하는 친구와 내가 야작 중에 잠을 깨려고 만든 2인용 웹앱이다. 평소 DJ로도 활동하는 친구에게서 아이디어를 얻었다. 늦은 밤, 둘 다 졸기 시작하면, 잠깐 자리에서 일어나 한 사람은 음악을 믹싱하고 다른 사람은 그 소리에 맞춰 춤을 춘다. DJ가 원판을 돌리면 댄서는 신나게 춤을 춘다. 한 사람의 손짓이 다른 사람의 춤으로 이어지는 90초 동안, 늘 과제하던 작업실이 잠깐 동안 클럽으로 변신한다.</p>
+            </div>
+          </section>
+          <section id="video" class="video-section" aria-labelledby="video-heading">
+            <h2 id="video-heading">VIDEO</h2>
+            <div class="video-player">
+              <video id="project-video" controls playsinline preload="none" poster="assets/video-poster.jpg" width="1920" height="1080" aria-label="Dance × Dance 실사용 영상" aria-describedby="video-error">
+                <source src="assets/video.mp4" type="video/mp4" />
+                브라우저에서 영상을 재생할 수 없습니다. <a href="assets/video.mp4">영상 파일 열기</a>
+              </video>
+              <button class="video-play" type="button" aria-label="실사용 영상 재생" aria-controls="project-video" hidden>
+                <svg viewBox="0 0 64 72" aria-hidden="true"><path d="M7 4 61 36 7 68Z" fill="currentColor" /></svg>
+              </button>
+            </div>
+            <p class="video-error" id="video-error" role="status" hidden>영상을 재생할 수 없습니다. <a href="assets/video.mp4">영상 파일을 직접 열어주세요.</a></p>
+          </section>
+          <section id="feedback_n_develop" class="feedback-section" aria-labelledby="feedback-heading">
+            <h2 id="feedback-heading">Feedback n Develop</h2>
+            <div class="prose">
+              <!-- 사용자가 제공한 Feedback n Develop 원고. 원문의 네 문단을 유지합니다. -->
+              <p>초기 프로토타입에서 한 사람은 DJ 컨트롤러를 조작하고, 다른 사람은 휴대폰을 흔들어 미션 횟수를 채웠다. 두 사람이 서로 다른 화면을 본다는 점은 흥미롭지만, 같은 방식으로 폰을 흔들기만 하면 DJ가 음악을 어떻게 바꾸든 댄서의 몸짓은 달라지지 않는다는 피드백을 받았다. 이를 계기로 DJ의 어떤 조작이 댄서의 어떤 몸짓을 이끌어낼 수 있을지 다시 설계했다.</p>
+              <p>‘비트가 바뀌면 춤도 바뀐다’는 아이디어를 DJ 컨트롤러의 네 가지 조작과 연결했다. DJ가 원판을 긁으면 댄서는 휴대폰을 쥔 팔로 몸 앞에 큰 원을 그리고, EQ 노브를 돌리면 머리 위로 가로 원을 그린다. 볼륨 슬라이더는 팔을 위아래로 움직이는 동작으로, 템포 슬라이더는 점프로 이어진다. DJ가 다른 컨트롤을 만지는 순간 댄서의 화면에도 새로운 실루엣이 나타난다. DJ가 같은 곡을 틀어도 어떤 순서로 소리를 조절하느냐에 따라 매번 다른 춤이 만들어진다.</p>
+              <p>동작 인식에는 직접 아이폰을 들고 네 가지 동작을 반복하며 기록한 가속도 데이터를 사용했다. 이 데이터로 모델을 학습시켜, 댄서가 현재 실루엣에 맞는 동작을 수행했을 때만 남은 횟수가 하나씩 줄어들게 했다. 남은 횟수는 댄서 화면 하단과 DJ 컨트롤러 중앙에 함께 표시된다. 그래서 DJ도 친구가 방금 한 동작이 인정됐는지 보고, 같은 동작을 한 번 더 이어갈지 다음 동작으로 넘어갈지 결정할 수 있다.</p>
+              <p>공을 움직여 목표에 끼워 넣는 게임, 숫자가 줄 때마다 서체가 바뀌거나 떨리는 효과, ml5 핸드 트래킹, 두 사람이 함께 논 흔적을 남기는 디제잉 기록 아카이브도 피드백 과정에서 나온 아이디어였다.</p>
+            </div>
+          </section>
+        </div>
+      </article>
+    </div>
+    <section id="screenshots" class="screenshots-section" aria-labelledby="screenshots-heading">
+      <h2 id="screenshots-heading">Screenshots</h2>
+      <div class="gallery" aria-roledescription="캐러셀">
+        <div class="gallery-track" id="gallery-track" tabindex="0" role="region" aria-label="앱 스크린샷 11장. 가로로 스와이프하거나 좌우 방향키로 이동하세요.">
+          <!-- PDF 순서: 대기 → 초록 → 주황 → 청록 → 분홍 → 완료.
+               HEIC 원본은 보존하고 브라우저에서는 web/*.jpg 변환본을 사용합니다. -->
+          <figure class="gallery-slide" style="--image-ratio: 1206 / 2412"><img src="assets/screenshots/web/4.jpg" width="1206" height="2412" alt="댄서 대기 화면 — DJ의 첫 동작을 기다리는 중" loading="lazy" decoding="async" /></figure>
+          <figure class="gallery-slide" style="--image-ratio: 1206 / 2430"><img src="assets/screenshots/web/8.jpg" width="1206" height="2430" alt="초록색 댄서 화면 — 양팔을 움직이는 동작, 남은 횟수 45" loading="lazy" decoding="async" /></figure>
+          <figure class="gallery-slide" style="--image-ratio: 1206 / 2434"><img src="assets/screenshots/web/6.jpg" width="1206" height="2434" alt="주황색 댄서 화면 — 위로 뛰는 동작, 남은 횟수 22" loading="lazy" decoding="async" /></figure>
+          <figure class="gallery-slide" style="--image-ratio: 1206 / 2412"><img src="assets/screenshots/web/3.jpg" width="1206" height="2412" alt="청록색 댄서 화면 — 몸을 회전하는 동작, 남은 횟수 32" loading="lazy" decoding="async" /></figure>
+          <figure class="gallery-slide" style="--image-ratio: 1206 / 2434"><img src="assets/screenshots/web/2.jpg" width="1206" height="2434" alt="분홍색 댄서 화면 — 머리 위로 팔을 돌리는 동작, 남은 횟수 10" loading="lazy" decoding="async" /></figure>
+          <figure class="gallery-slide" style="--image-ratio: 1206 / 2434"><img src="assets/screenshots/web/1.jpg" width="1206" height="2434" alt="청록색 미션 완료 화면 — COMPLETE!" loading="lazy" decoding="async" /></figure>
+          <figure class="gallery-slide" style="--image-ratio: 1206 / 2412"><img src="assets/screenshots/web/5.jpg" width="1206" height="2412" alt="검정색 댄서 준비 화면" loading="lazy" decoding="async" /></figure>
+          <figure class="gallery-slide" style="--image-ratio: 1206 / 2412"><img src="assets/screenshots/web/7.jpg" width="1206" height="2412" alt="Dance × Dance 시작 화면" loading="lazy" decoding="async" /></figure>
+          <figure class="gallery-slide" style="--image-ratio: 2360 / 1640"><img src="assets/screenshots/9.PNG" width="2360" height="1640" alt="가로형 미션 완료 화면" loading="lazy" decoding="async" /></figure>
+          <figure class="gallery-slide" style="--image-ratio: 2360 / 1640"><img src="assets/screenshots/10.PNG" width="2360" height="1640" alt="DJ 컨트롤러 — 두 데크와 동작 카운트 22" loading="lazy" decoding="async" /></figure>
+          <figure class="gallery-slide" style="--image-ratio: 2360 / 1640"><img src="assets/screenshots/11.PNG" width="2360" height="1640" alt="DJ 컨트롤러 — 두 데크와 동작 카운트 40" loading="lazy" decoding="async" /></figure>
+        </div>
+        <button class="gallery-button gallery-button--previous" type="button" aria-label="이전 스크린샷" aria-controls="gallery-track" hidden>
+          <svg viewBox="0 0 40 64" aria-hidden="true"><path d="M34 5 6 32 34 59Z" fill="currentColor" stroke="currentColor" stroke-width="8" stroke-linejoin="round" /></svg>
+        </button>
+        <button class="gallery-button gallery-button--next" type="button" aria-label="다음 스크린샷" aria-controls="gallery-track" hidden>
+          <svg viewBox="0 0 40 64" aria-hidden="true"><path d="m6 5 28 27L6 59Z" fill="currentColor" stroke="currentColor" stroke-width="8" stroke-linejoin="round" /></svg>
+        </button>
+      </div>
+      <p class="sr-only" id="gallery-status" role="status" aria-live="polite" aria-atomic="true"></p>
+    </section>
+  </main>
+</body>
+</html>
